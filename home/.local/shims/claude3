@@ -1,0 +1,9 @@
+#!/bin/sh
+# Pin Claude Code to account 3 (`claude-account 3`, docs/claude-account.md) for non-fish callers
+# such as T3 Code, Codex, and zsh. Syncs links and user-scope MCP servers first, then execs the
+# native binary directly so callers own the claude PID cleanly.
+fish -c "claude-account 3 --version >/dev/null" 2>/dev/null || true
+exec env CLAUDE_CONFIG_DIR="$HOME/.claude-3" \
+  BROWSER="$HOME/.local/bin/claude-sign-in-browser" \
+  CLAUDE_ACCOUNT_SIGN_IN_BROWSER=Safari \
+  "$HOME/.local/bin/claude" "$@"

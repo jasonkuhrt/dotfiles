@@ -175,8 +175,26 @@ def presets(current, source):
                 p.get("target"), settled(p.get("settings"))):
             mine.update(target=p.get("target"), settings=p.get("settings"))
             changed.append(p["name"])
+    # The app resets a preset's settings at launch from `placeDefaults` for its
+    # place ("<kind>::<cwd>"), so a preset taken without its place's default
+    # reverts to the target's (Nov 15). The source's default for each of its
+    # presets' places wins, and is dropped where the source has none.
+    src_places, tgt_places = src_state.get("placeDefaults", {}), tgt_state.get("placeDefaults", {})
+    places = dict(tgt_places)
+    for p in src_state.get("presets", []):
+        t = p.get("target") or {}
+        if not t.get("cwd"):
+            continue
+        key = f"{t.get('kind')}::{t['cwd']}"
+        if key in src_places:
+            places[key] = src_places[key]
+        else:
+            places.pop(key, None)
+        if places.get(key) != tgt_places.get(key) and p["name"] not in added + changed:
+            changed.append(p["name"])
     built_ins = src_state.get("builtIns") or tgt_state.get("builtIns", {})
-    result = {**tgt, "state": {**tgt_state, "presets": merged, "builtIns": built_ins}}
+    result = {**tgt, "state": {**tgt_state, "presets": merged, "builtIns": built_ins,
+                               "placeDefaults": places}}
     return result, {"add": added, "change": changed,
                     "builtIns": built_ins != tgt_state.get("builtIns", {})}
 

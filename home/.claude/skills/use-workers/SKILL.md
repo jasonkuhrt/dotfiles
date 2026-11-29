@@ -290,7 +290,8 @@ can steer it there.
    messages with `conductor --json session message <id> --limit 20`,
    redirected to a file.
 6. **Archive** the session with `conductor session archive <id>` once you have
-   checked its result.
+   checked its result. For Fable feedback across rounds, follow the global
+   Workflow Rules and archive the session when its assignment ends.
 
 A review or an opinion says in its brief that it changes no file except its
 report: a Conductor session has no read-only switch.

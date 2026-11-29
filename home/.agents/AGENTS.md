@@ -349,6 +349,9 @@ Credentials live only in 1Password: MeOS is my default vault; Roman Shared holds
 - Launch Fable or Astra only when Jason names that model for that piece of work in his own message. This applies to defaults, workers, reviewers, panels, inherited models, quota substitutions and fallbacks. A session Jason started on either model can do its own work.
   - Bad: a Fable author starts another Fable run to review instructions when the OpenAI reviewer is out of quota.
   - Good: the author picks an eligible independent reviewer. A design panel uses Astra when Jason names it for that design.
+- Keep a Fable feedback session resumable for the life of its assignment. Resume it for follow-up rounds. When a handoff is necessary, use a supported route that carries its working context forward.
+  - Bad: start a fresh Fable session for each round of the same architecture discussion, making it rediscover the relevant code and prior decisions.
+  - Good: keep one Fable advisor for the design and send each follow-up to that session with what changed.
 - A Codex run an agent launches uses full access, reviews and opinions included. Select full access explicitly when the launch route allows it, since a project's own Codex config can override `~/.codex/config.toml`; otherwise check the inherited or host-selected policy. Report any restriction the parent or host enforces, and never describe a restricted run as having full access. A reviewer's brief still tells it to change no file but its report. `use-workers` has the launch and the check for changes afterwards.
   - Bad: a review launched with `codex exec --sandbox read-only`.
   - Good: the same review launched with `--sandbox danger-full-access`, its session record showing that sandbox, and its directory compared before and after.

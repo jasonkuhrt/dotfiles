@@ -1,6 +1,6 @@
 ---
 name: meta-archive-self
-description: Use when the user invokes meta-archive-self, or tells the agent to archive itself or this session ("archive yourself", "archive this session", "you can archive now"). Archives this session at once. Works in the Claude desktop app, in Claude Code cloud sessions, in Codex, and in Conductor cloud workspaces.
+description: Use when the user invokes meta-archive-self, or tells the agent to archive itself or this session ("archive yourself", "archive this session", "you can archive now"). Archives this session at once. Works in the Claude desktop app, in Claude Code cloud sessions and in Codex.
 ---
 
 # Archive self
@@ -22,8 +22,6 @@ The user has decided this session is done and wants it gone from their list. Arc
 - refuses while background work is live.
 
 Archived sessions reopen from the Archived list.
-
-**Conductor cloud workspace** (`CONDUCTOR_IS_LOCAL=0`, whichever agent you are, so check this before Codex). Run `conductor workspace archive`, with no ID, as the final shell command. The workspace's own token archives it and the sandbox stops, so the command returns nothing (checked 2026-10-28 from a Codex agent). The API's `POST /v0/workspaces/{id}/unarchive` restores it. `codex archive` there would archive only Codex's internal thread and leave the workspace running.
 
 **Claude Code cloud session** (`CLAUDE_CODE_REMOTE=true`). Read this session's own ID with `get_session`, with no `session_id`, then call `archive_session` with it as the last tool call. Both are `mcp__claude-code-remote__` tools; load them with `ToolSearch` if they are deferred. The session becomes read-only and its container is released, and `unarchive_session` brings it back. Archiving from inside the session's own turn is not yet checked, so run it last.
 

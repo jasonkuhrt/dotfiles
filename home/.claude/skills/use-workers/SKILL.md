@@ -54,10 +54,10 @@ launch and reconciliation.
 | Engine | Useful strengths                                                  | Quota and handoff cost                                           | Route                                                             |
 | ------ | ----------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Jev    | Typed judgments over supplied evidence                            | TypeSafe quota; supplied state, no conversation                  | `typesafe` (`typesafe-ai`)                                        |
-| Sonnet | Only when indicated: fully briefed work, easy app steering        | Claude quota; fresh context and result checking                  | Claude app or Agent tool; Conductor: `claude`, `sonnet-5-5-1m`    |
-| OpenAI worker | Fully briefed work, bulk reads, mechanical edits and reviews | OpenAI quota; fresh context and result checking | Configured model and effort; Conductor agent: `codex` |
+| Sonnet | Only when indicated: fully briefed work, easy app steering        | Claude quota; fresh context and result checking                  | Claude app or Agent tool                                          |
+| OpenAI worker | Fully briefed work, bulk reads, mechanical edits and reviews | OpenAI quota; fresh context and result checking | Configured model and effort |
 | Opus   | Chat context, taste and design; lead, inheriting fork or subagent | Claude quota; an inheriting fork can reuse context               | Lead or Claude session/Agent tool, using the available Opus model |
-| Astra  | Reasoning worker or reviewer only when Jason names Astra for the work (Workflow Rules) | OpenAI quota; fresh context and result checking | `gpt-6-astra`; Conductor: `codex`, `gpt-6-astra` |
+| Astra  | Reasoning worker or reviewer only when Jason names Astra for the work (Workflow Rules) | OpenAI quota; fresh context and result checking | `gpt-6-astra` |
 | Fable  | Claude worker or reviewer only when Jason names Fable for the work (Workflow Rules) | Claude quota; app or CLI session | Use the Claude route with the requested model id. From Codex, use `fable-review` for a review. |
 
 How it launches depends on where the lead runs; see
@@ -175,9 +175,8 @@ edit at the same time, the same files included. Each brief says:
 ## Where you run
 
 Launch each worker with the first-class agent feature of the place the lead
-runs in: the one that lets the lead steer it and the user see it. In
-Conductor, Conductor launches every worker; in the Claude desktop app, the
-app launches a `sonnet` one. `sonnet`, in the table and in the launch
+runs in: the one that lets the lead steer it and the user see it. In the
+Claude desktop app, the app launches a `sonnet` one. `sonnet`, in the table and in the launch
 sections below, stands for any Claude model: for Opus at `high`, pass `opus`
 (`claude-opus-5-5` in the app) and `high` where they give Sonnet's. Elsewhere
 on a Mac, a worker on the lead's own
@@ -186,15 +185,13 @@ as that harness's CLI in a subprocess:
 
 | Where the lead runs                                  | `sonnet`                        | `astra`, `openai-worker`         |
 | ---------------------------------------------------- | ------------------------------- | ------------------------ |
-| A Conductor cloud workspace (`CONDUCTOR_IS_LOCAL=0`) | a Conductor session             | a Conductor session      |
 | The Claude desktop app, as a Claude lead             | an app session: `start_session` | subprocess: `codex exec` |
 | A Mac terminal, as a Claude lead                     | sub-agent: the Agent tool       | subprocess: `codex exec` |
 | A Mac, as a Codex lead                               | subprocess: `claude -p`         | sub-agent: `spawn_agent` |
 
 A lead is in the Claude desktop app when its tools include
 `mcp__ccd_session__start_session`. A Mac terminal covers Claude Code in a
-shell and a local Conductor workspace, which gets no Conductor API URL or
-token.
+shell.
 
 - Bad (2026-10-31): a lead in the Claude app sent its Sonnet workers to the
   Agent tool, which the app blocks from writing outside the lead's own
@@ -211,8 +208,7 @@ over the generic Claude worker routes here.
 
 ## Every worker stays reachable
 
-- A worker is a session the lead can stop: an app session, a Conductor
-  session, a `codex exec` run, a `claude --bg` session (`claude stop <id>`),
+- A worker is a session the lead can stop: an app session, a `codex exec` run, a `claude --bg` session (`claude stop <id>`),
   or a cloud session the app starts (`start_session` with `target: "cloud"`),
   which takes a message but can't answer, so its PR and transcript confirm
   the stop.
@@ -221,80 +217,11 @@ over the generic Claude worker routes here.
   ignores a body's events and starts a fresh session on the stored prompt.
 - The lead paces its workers with its own loop: a background watcher, or
   `/loop` with a wakeup. A routine is for a schedule, never for a worker.
-- When the app refuses a cloud start (Remote Control, below), ask Jason in one
-  line or use Conductor.
 - Bad (2026-11-01): nine campaign units launched as one-time routines a few
   minutes out. After the pause, five kept pushing and undrafting PRs, and
   only Jason could stop them, one claude.ai page at a time.
 - Good: the same units as cloud sessions the app starts, each in
   `ListAgents`, stopped by one message each.
-
-## Launching in Conductor
-
-A worker is a new session in the lead's own workspace, so it shares the
-workspace's files and branch, and the user sees it in Conductor's sidebar and
-can steer it there.
-
-1. **Brief.** Write the brief to `.context/workers/<name>-<slug>.brief.md` in
-   the workspace (`.context` is Conductor's uncommitted handoff folder). It
-   names its report file, `.context/workers/<name>-<slug>.report.md`, which
-   the worker writes before it ends its turn.
-2. **Launch.**
-
-   ```sh
-   ws=${CONDUCTOR_WORKSPACE_ID:-$(conductor --json session status \
-     "$CONDUCTOR_SESSION_ID" | jq -r .workspaceId)}
-   conductor --json session create --workspace "$ws" \
-     --agent <agent> --model <model> --effort <effort> \
-     --name "<name>: <slug>" \
-     --message "Read .context/workers/<name>-<slug>.brief.md and do exactly what it says." \
-     > .context/workers/<name>-<slug>.session.json
-   ```
-
-   The agent and model come from the table; use an indicated effort.
-   Otherwise use the selected engine's default effort. Weigh effort for
-   an engine without a roster default.
-   The result
-   holds the session's `id` and its `deepLink`; give the user the link with
-   the one line on what the worker is doing. Without the `conductor` CLI,
-   the same call is `POST /v0/sessions` with `workspaceId`, `agent`, `model`,
-   `effort`, `name` and `message`, authorized with `CONDUCTOR_API_KEY`, or
-   with `CONDUCTOR_API_TOKEN` when that is unset.
-
-   Confirm the launch about two minutes later: the session has messages, and
-   a new workspace reads `ready`, not `deleted` with an `errorMessage`. A new
-   workspace's `branch` must already exist on the remote: Conductor fetches
-   it and deletes the workspace when it can't. A branch the worker creates is
-   named in the brief instead.
-
-3. **Wait** with a watchdog in a background shell, never a model loop. Every
-   5 minutes it reads each worker's status and newest message, and wakes the
-   lead when one errors, finishes its turn, or goes 20 minutes without a
-   message, and every 30 minutes regardless, so the lead checks in. `status`
-   alone can't tell a dead worker from a busy one: a session can read `idle`
-   or `working` for a whole run, so a loop that waits for `working` and then
-   `idle` can sit on a worker that never started.
-
-   Bad: two workspaces created with `branch` set to branches that didn't
-   exist yet.
-   Conductor deleted both at once, and a loop waiting for `working` ran 60
-   minutes before anyone looked. Good: each launch confirmed two minutes
-   later from the workspace's status and the session's first messages, then a
-   watchdog that wakes the lead on a stall and every 30 minutes.
-
-4. **Correct** a running worker with
-   `conductor message create --session <id> --message-file <file>`. The
-   message is steered into its running turn. Never `conductor session cancel`:
-   it drops queued messages.
-5. **Read** the report file. When it is missing, read the session's last
-   messages with `conductor --json session message <id> --limit 20`,
-   redirected to a file.
-6. **Archive** the session with `conductor session archive <id>` once you have
-   checked its result. For Fable feedback across rounds, follow the global
-   Workflow Rules and archive the session when its assignment ends.
-
-A review or an opinion says in its brief that it changes no file except its
-report: a Conductor session has no read-only switch.
 
 ## Launching from a Codex lead on a Mac
 
@@ -360,6 +287,9 @@ report: a Conductor session has no read-only switch.
   `claude --bg --name <name> --model sonnet --effort <effort> --permission-mode bypassPermissions "Read <brief's path> and do exactly what it says." < /dev/null`.
   The lead can't message it mid-run (`--resume` starts a copy), so its brief
   says to write a blocking question in its report and stop.
+  If the work still needs a cloud session, tell Jason in one line that Remote
+  Control blocked the start and ask him to send the launch request from the
+  Claude desktop app on the Mac.
   - Bad (2026-11-01): holding a unit that removes reruns from every other
     worker until the user is back at the desktop.
   - Good: the same unit launched with `claude --bg` on that turn, and one

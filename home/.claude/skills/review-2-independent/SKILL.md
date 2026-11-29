@@ -8,8 +8,8 @@ description: Get two independent reviews of one change with the configured OpenA
 Both reviewers use the model and effort in `~/.agents/openai-worker.json`.
 They read the same brief independently. Check each finding against its
 evidence. This skill
-launches through `codex exec` from a Claude lead on this Mac; a Codex or
-Conductor lead launches the pair by `use-workers`' route instead.
+launches through `codex exec` from a Claude lead on this Mac; a Codex lead
+launches the pair by `use-workers`' route instead.
 
 1. **Brief.** Write one brief to a file in its own folder: what to review,
    the intended outcome in the user's words with their date, and the verdict

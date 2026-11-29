@@ -160,11 +160,6 @@ git-cleanup-check *args:
     cd "{{justfile_directory()}}/home/.claude/skills/git-cleanup" && vp exec node scripts/verify.mjs {{args}}
 
 # Check cloud agent-home installation in an isolated temporary home.
-# FIXME: `conductor` at the repository root is a link to `cloud`, kept for
-# Heartbeat checkouts whose `agent-context/link-developer-skills.sh` still runs
-# `conductor/install.sh` (branches cut before heartbeat-chat/Heartbeat#4046,
-# and the Amp orb snapshot built from them). Remove the link once the snapshot
-# is rebuilt and no such branch is open.
 cloud-install-check:
     #!/usr/bin/env bash
     set -euo pipefail

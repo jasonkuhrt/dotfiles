@@ -214,7 +214,7 @@ engine row and launch lines, the instruction-review rule in `home/.agents/AGENTS
   is decided again.
 
 **Sources:**
-- Codex 0.167.0 model catalog (`codex debug models`), Conductor's model list, both listing `gpt-6.1-terra`
+- Codex 0.167.0 model catalog (`codex debug models`), listing `gpt-6.1-terra`
   with `max`, and CLIProxyAPI 8.0.58's `/v1/models` listing `gpt-6.1-terra`, read 2026-11-14.
 - A `claudex` request captured 2026-11-14: `thinking: adaptive`, `output_config.effort: max`, which
   CLIProxyAPI 8.0.58 passes through as `reasoning.effort` (`internal/translator/codex/claude/codex_claude_request.go`).

@@ -66,6 +66,9 @@ screenshot.
   beside `archived-sessions.idx`, which `copy` rebuilds to match them.
   Replaced records, and the app's localStorage before a presets write, are
   backed up under `~/.local/state/meta-account-sync/`.
+- At quit the app writes the records of the sessions it had loaded, over
+  what `copy` wrote while it ran (Nov 30: `maquette` and `campaigns` came
+  back stale). So the waiter copies the records again once the app has quit.
 - Sections and filing are owned by the app window. The config file's
   `preferences.epitaxyPrefs` (`dframe-code-sections`, `dframe-group-scopes`)
   is its mirror: `plan` reads it, nothing writes it.

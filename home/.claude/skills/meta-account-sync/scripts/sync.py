@@ -300,7 +300,8 @@ def plan(current, source):
     }
 
 
-def copy(current, source):
+def write_records(current, source):
+    """Copy the records the plan lists and rebuild the archive index; return the plan and backup."""
     report = plan(current, source)
     target = RECORDS / current
     backup = BACKUPS / time.strftime("%Y%m%dT%H%M%S") / current
@@ -323,12 +324,16 @@ def copy(current, source):
     tmp.write_text(json.dumps({"v": 1, "archived": archived}, separators=(",", ":")))
     tmp.chmod(0o600)
     tmp.replace(index)
+    return report, backup if backup.exists() else None, len(archived)
 
+
+def copy(current, source):
+    report, backup, archived = write_records(current, source)
     return {"copied": len(report["records"]),
             "presets": report["presets"],
             "scheduled": report["scheduled"],
-            "backup": str(backup) if backup.exists() else None,
-            "archived_indexed": len(archived),
+            "backup": str(backup) if backup else None,
+            "archived_indexed": archived,
             "at_quit": wait_for_quit(current, source)}
 
 
@@ -358,7 +363,7 @@ def app_running():
 
 
 def at_quit(current, source):
-    """Once the app has quit, write the source's presets and scheduled tasks, then reopen it."""
+    """Once the app has quit, write the source's presets, scheduled tasks and records, then reopen it."""
     say = lambda *parts: print(time.strftime("%Y-%m-%dT%H:%M:%S"), current, *parts, flush=True)
     say("waiting for the app to quit, source", source)
     try:
@@ -370,6 +375,10 @@ def at_quit(current, source):
                 time.sleep(0.5)
             if write_presets(current, source, say):
                 write_scheduled(current, source, say)
+                # At quit the app writes the records of the sessions it had loaded,
+                # over the ones `copy` wrote while it ran.
+                again = write_records(current, source)[0]["records"]
+                say("wrote records again after the quit", json.dumps([r["title"] for r in again]))
                 break
             say("the app reopened before its database was free; waiting for the next quit")
         subprocess.run(["open", "-a", "Claude"])

@@ -97,7 +97,9 @@
       "mcp__Linear__save_project",
       "mcp__Linear__save_milestone"
     ],
-    "deny": ["Bash(gh pr merge *--admin*)"],
+    "deny": [
+      "Bash(gh pr merge *--admin*)"
+    ],
     "defaultMode": "bypassPermissions",
     "additionalDirectories": [
       "/Users/jasonkuhrt"
@@ -190,6 +192,46 @@
           {
             "type": "command",
             "command": "rtk hook claude"
+          }
+        ]
+      }
+    ],
+    "WorktreeCreate": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "clove hook worktree-create"
+          }
+        ]
+      }
+    ],
+    "WorktreeRemove": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "clove hook worktree-remove"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "clove hook attention"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "clove hook attention"
           }
         ]
       }

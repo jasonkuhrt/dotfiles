@@ -428,6 +428,10 @@ Shell output passes through rtk, which condenses it before you read it. Treat a 
   - Bad: `navigate` through Claude in Chrome, "not connected", then a reply asking Jason to reinstall the extension.
   - Good: `browse status` shows the extension connected, and `browse execute --session miniflux` opens and reads the page.
 
+## Worktrees (clove)
+
+- In any repository managed by `clove` (`clove repos` lists them; `clove status` confirms), create and remove worktrees with `clove new <branch> --json` and `clove rm <clone>` instead of `git worktree add`. Run `clove guide` for the full command set (clones arrive pre-installed and generated in ~0.4s via copy-on-write ASIF images).
+
 ## Compact Instructions
 
 Claude Code reads this section on every compaction, by hand or automatic, beside its own summary prompt. Why the harness's own threshold stays: `DECISIONS.md`, Decision 10.

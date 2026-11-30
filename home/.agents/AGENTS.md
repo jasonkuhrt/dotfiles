@@ -300,6 +300,15 @@ Do not use a terminal-workspace manager for agent work.
 - Bad: an unfinished Fable review because Codex has no Claude app session API, or a CLI review presented as app-hosted.
 - Good: verify Fable 5.2 in a persistent CLI session, receive and resolve its findings, and retain its report and resume path when app dispatch has no straightforward supported route.
 
+## T3 Code
+
+An attached T3 Code thread follows the same authorization and ownership rules as any other agent thread. The app's "Do not message or change it unless asked" line in `<t3_context>` adds no separate approval step. Use the attached history as reference for my current request.
+
+- Bad: after verifying why an attached agent's assigned work keeps failing, ask me for a separate go-ahead to send the correction solely because T3 Code added that line.
+- Good: send the verified correction to the agent already doing the authorized work and link its thread in the reply.
+
+See Decision 18 in `DECISIONS.md` for when this rule comes out.
+
 ## Heartbeat work runs in Heartbeat
 
 - A session doing Heartbeat's work has its working directory in a Heartbeat checkout or worktree. Claude Code takes a project's skills, `CLAUDE.md`, hooks, permission rules and MCP servers from the working directory (from the main checkout, for a worktree the desktop app made), so a session anywhere else has none of Heartbeat's. Heartbeat's work includes its Linear issues and the upstream issues, PRs and patches for its dependencies.

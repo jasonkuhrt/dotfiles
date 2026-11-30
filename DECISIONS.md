@@ -457,3 +457,48 @@ resolves a project's tsrs and never downloads `typescript`.
   `crates/lsp/src/lsp.rs` (working directory), read 2026-11-19.
 - Zed's workspace database and `ps` on 2026-11-19: windows on Heartbeat,
   MeOS and a scratch folder each ran tsrs and no other TypeScript server.
+
+## Decision 18: An Attached T3 Code Thread Needs No Separate Go-Ahead
+
+**Context**
+
+T3 Code adds "Do not message or change it unless asked" to thread
+references in the prompt it sends to the provider. The formatter in the
+installed 0.1.13 has no setting for this sentence. The signed macOS bundle
+records the SHA-256 of the ASAR header in `Info.plist`.
+
+On 2026-11-30, the investigating agent diagnosed why another thread's turns
+kept failing and cited the generated sentence when it asked for a separate
+go-ahead to send the correction. Jason relayed the correction himself
+before the investigating agent sent its follow-up.
+
+**Decision**
+
+The global `AGENTS.md` (T3 Code) removes the approval step introduced by
+the generated sentence. The current request, existing ownership rules, and
+tool approvals govern actions on the target thread. Its history remains
+reference material.
+
+**Value and cost**
+
+The investigating agent can send a verified correction directly to the
+agent doing the authorized work. Removing the app's prompt-level guard
+means the agent must distinguish a thread attached for reading from one it
+has authority to act on. The temporary rule also adds text to every session
+that loads the global file.
+
+**Revisit**
+
+Remove the rule when the installed T3 Code runtime stops emitting the
+sentence, including after disabling it through a shipped setting. Restore
+the app's default if agents act on attached threads without authority.
+
+**Sources**
+
+- `pingdotgg/t3code` `v0.1.13`,
+  `packages/shared/src/composerContextReferences.ts:397`, and main at
+  `ffcd550046`, line 401, read 2026-11-30.
+- T3 Code (Beta) 0.1.13: `app.asar` holds the sentence and `Info.plist`
+  holds `ElectronAsarIntegrity`, read 2026-11-30.
+- The ask to T3 Code to drop the sentence:
+  [pingdotgg/t3code discussion 46156](https://github.com/pingdotgg/t3code/discussions/46156).

@@ -189,6 +189,12 @@ Send me a PR or worker update only when it answers my latest request, needs an o
   - Good: using the actual model's `Co-authored-by:` trailer on each commit when the target repo requires it.
 - A PR description also ends with the AI-author line above: Claude Code adds it from my `attribution.pr`, and Codex adds it explicitly. Heartbeat PRs carry none, following that repo's attribution convention: Heartbeat's `.claude/settings.json` sets `attribution.pr` to `""`.
   - A PR to another project also closes an issue that opens with the line.
+- Publish an authorized, peer-reviewed upstream post without an extra approval from me when the target's rules for that submission permit it. If the target requires my review or approval before an agent can submit, send me the short final draft. If the target requires my own wording or direct submission, give me the verified evidence for that step. Disclose AI assistance truthfully and claim that I reviewed the draft only after I reviewed the version being sent.
+  - Bad: holding a standalone React Email bug report for personal review under rules scoped to contributors working from a fork.
+  - Good: publishing the authorized, peer-reviewed standalone React Email report with its AI disclosure and the required reproduction.
+- An explicit upstream request for a reproduction settles whether the report includes one. Use the requested format. If the target asks for a GitHub repository or leaves the format open, publish a minimal, shareable reproduction under `jasonkuhrt` and link it in the authorized report.
+  - Bad: asking whether to create a reproduction repository when React Email's bug form already asks for one.
+  - Good: linking the minimal editor reproduction under `jasonkuhrt` in the React Email report.
 
 ## Scope and Quality (System Prompt Override)
 

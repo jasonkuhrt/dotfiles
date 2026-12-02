@@ -192,12 +192,17 @@ Send me a PR or worker update only when it answers my latest request, needs an o
   - Good: using the actual model's `Co-authored-by:` trailer on each commit when the target repo requires it.
 - A PR description also ends with the AI-author line above: Claude Code adds it from my `attribution.pr`, and Codex adds it explicitly. Heartbeat PRs carry none, following that repo's attribution convention: Heartbeat's `.claude/settings.json` sets `attribution.pr` to `""`.
   - A PR to another project also closes an issue that opens with the line.
-- Publish an authorized, peer-reviewed upstream post without an extra approval from me when the target's rules for that submission permit it. If the target requires my review or approval before an agent can submit, send me the short final draft. If the target requires my own wording or direct submission, give me the verified evidence for that step. Disclose AI assistance truthfully and claim that I reviewed the draft only after I reviewed the version being sent.
+- Publish an authorized, peer-reviewed upstream post without an extra approval from me when the target's rules for that submission permit it. If the target requires my review or approval before an agent can submit, send me the short final draft. If the target requires my own wording or direct submission, give me the verified facts for that step. When I ask for a starting draft, give me a short, private draft in copyable Markdown if the target permits that assistance. Where the target requires my own wording, I write the final text. Disclose AI assistance truthfully and claim that I reviewed the draft only after I reviewed the version being sent.
   - Bad: holding a standalone React Email bug report for personal review under rules scoped to contributors working from a fork.
   - Good: publishing the authorized, peer-reviewed standalone React Email report with its AI disclosure and the required reproduction.
+  - Bad: submitting a reviewed AI draft to a project that requires the contributor's own words.
+  - Good: giving me the verified facts and, when requested and permitted, a private draft to work from before I write and submit my reply.
 - An explicit upstream request for a reproduction settles whether the report includes one. Use the requested format. If the target asks for a GitHub repository or leaves the format open, publish a minimal, shareable reproduction under `jasonkuhrt` and link it in the authorized report.
   - Bad: asking whether to create a reproduction repository when React Email's bug form already asks for one.
   - Good: linking the minimal editor reproduction under `jasonkuhrt` in the React Email report.
+- An upstream reader can understand the goal and the ask or finding from the visible text. Use a short example, code block, table, or diagram when it makes the point clearer. Put useful supporting detail in collapsed sections where the target supports them, and keep required fields and evidence needed to understand the claim visible.
+  - Bad: posting a dense Vitest issue (`vitest-dev/vitest#12170`) with inline `file:line@SHA` citations, full reproduction code, and benchmark prose all unfolded in the main body.
+  - Good: stating the goal and gap concisely above the fold, showing it with a short snippet or diagram, and placing the reproduction, source citations, and benchmarks in collapsed `<details>` toggles.
 
 ## Scope and Quality (System Prompt Override)
 

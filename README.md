@@ -212,6 +212,7 @@ State lives under `~/.local/state/dotctl/`: `deployed.json` (the ledger of deplo
 
 ## Further Reading
 
+- [Antigravity accounts](docs/antigravity-account.md) — shared CLI and T3 Code profiles, quota selection, and CodexBar
 - [CodexBar](docs/codexbar.md) — local quota-tracker setup alongside iCloud settings sync
 - [Keyboard settings](docs/karabiner.md) — native Caps Lock and Raycast navigation settings
 - [CLI tools](docs/cli-tools.md) — installed tools and shell abbreviations

@@ -1,0 +1,2 @@
+#!/bin/sh
+HOME="${AGY_ACCOUNT_HOME:-$HOME}" exec fish -c 'agy-account 2 $argv' -- "$@"

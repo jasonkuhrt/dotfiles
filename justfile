@@ -720,6 +720,117 @@ claude-account-check:
 
     printf 'PASS: claude-account-check\n'
 
+# Exercise Antigravity profiles, quota routing, and CodexBar's scoped launch with a fake agy.
+agy-account-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    functions="$PWD/home/.config/fish/functions"
+    shims="$PWD/home/.local/shims"
+    fake_agy="$PWD/scripts/tests/fake-agy.sh"
+    for function in "$functions"/agy{,-account,-default,1,2}.fish; do
+        fish -n "$function"
+    done
+    for shim in "$shims"/agy{,1,2} "$fake_agy"; do
+        sh -n "$shim"
+    done
+
+    tmpdir="$(mktemp -d)"
+    trap 'rm -rf "$tmpdir"' EXIT
+    unset AGY_ACCOUNT_HOME SSH_TTY
+    export HOME="$tmpdir/home"
+    export XDG_CONFIG_HOME="$HOME/.config"
+    export AGY_ACCOUNT_BIN="$fake_agy"
+    export PATH="$shims:$PATH"
+    mkdir -p "$XDG_CONFIG_HOME/fish" "$HOME/.gemini/config/skills"
+    ln -s "$functions" "$XDG_CONFIG_HOME/fish/functions"
+    touch "$HOME/.gemini/AGENTS.md"
+
+    fail() {
+        printf 'FAIL: agy-account-check: %s\n' "$1" >&2
+        exit 1
+    }
+    expect_where() {
+        local label="$1" want="$2" got
+        shift 2
+        got="$("$@")" || fail "$label exited with $?"
+        [ "$got" = "$want" ] || fail "$label: got $got, want $want"
+    }
+
+    one="$HOME/.agy-1"
+    two="$HOME/.agy-2"
+    t3="$HOME/.t3/userdata/providers/antigravity"
+    t3_one="$t3/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp"
+    t3_two="$t3/8d5e93f3d782c7f8eb3441043b8610de34a13d6d25dcbf9d9ec6f713b9ad3742/antigravity-acp"
+
+    expect_where 'default account' "$one|1|" fish -c 'agy where'
+    expect_where 'pinned fish account 1' "$one|1|" fish -c 'agy1 where'
+    expect_where 'pinned fish account 2' "$two|1|" fish -c 'agy2 where'
+    expect_where 'pinned sh account 1' "$one|1|" sh -c 'agy1 where'
+    expect_where 'pinned sh account 2' "$two|1|" sh -c 'agy2 where'
+    expect_where 'nested shim uses the original account root' "$two|1|" \
+        env -u XDG_CONFIG_HOME HOME="$one" AGY_ACCOUNT_HOME="$HOME" agy2 where
+
+    fish -c 'agy-default 2'
+    expect_where 'default persisted across shells' "$two|1|" sh -c 'agy where'
+    [ "$(sh -c 'agy2 args "$@"' -- 'one two' '--three')" = $'<one two>\n<--three>' ] || fail 'shim changed arguments'
+    status=0
+    sh -c 'agy2 exit 7' || status=$?
+    [ "$status" = 7 ] || fail 'shim changed exit status'
+
+    [ "$(readlink "$one/.gemini/AGENTS.md")" = "$HOME/.gemini/AGENTS.md" ] || fail 'account 1 lacks shared rules'
+    [ "$(readlink "$two/.gemini/config/skills")" = "$HOME/.gemini/config/skills" ] || fail 'account 2 lacks shared skills'
+    [ "$(readlink "$one/.gemini/antigravity-cli")" = "$t3_one" ] || fail 'account 1 points at the wrong T3 instance'
+    [ "$(readlink "$two/.gemini/antigravity-cli")" = "$t3_two" ] || fail 'account 2 points at the wrong T3 instance'
+    printf 'fixture before replacement\n' > "$t3_one/antigravity-oauth-token"
+    printf 'fixture after replacement\n' > "$one/.gemini/antigravity-cli/token.new"
+    mv "$one/.gemini/antigravity-cli/token.new" "$one/.gemini/antigravity-cli/antigravity-oauth-token"
+    printf 'fixture after replacement\n' | cmp -s - "$t3_one/antigravity-oauth-token" || fail 'atomic replacement missed T3'
+    [ ! -e "$t3_two/antigravity-oauth-token" ] || fail 'account 1 write reached account 2'
+
+    expect_where 'CodexBar scoped HOME' "$tmpdir/scoped|1|codexbar-scoped" \
+        env HOME="$tmpdir/scoped" SSH_TTY=codexbar-scoped AGY_CLI_FORCE_FILE_TOKEN_STORAGE=0 agy where
+    [ ! -e "$tmpdir/scoped" ] || fail 'CodexBar ran profile setup'
+    expect_where 'scoped launch from fish' "$tmpdir/scoped|1|codexbar-scoped" \
+        env HOME="$tmpdir/scoped" SSH_TTY=codexbar-scoped fish -c 'agy where'
+    [ ! -e "$tmpdir/scoped/.t3" ] || fail 'fish ran scoped profile setup'
+
+    usage() {
+        jq -cn --arg reset "$1" --argjson week "$2" --argjson short "$3" '
+            {status: "SUCCESS", command: {name: "usage", data: {groups: [
+                {name: "Gemini Models", buckets: [
+                    {id: "gemini-weekly", window: "weekly", remaining_fraction: $week, reset_time: $reset},
+                    {id: "gemini-5h", window: "5h", remaining_fraction: $short}
+                ]}
+            ]}}}'
+    }
+
+    fish -c 'agy-default auto'
+    usage 2099-12-02T12:00:00Z 0.20 0.50 > "$t3_one/usage.json"
+    expect_where 'only account 1 signed in' "$one|1|" agy where
+    printf 'other fixture\n' > "$t3_two/antigravity-oauth-token"
+    usage 2099-12-01T12:00:00Z 0.25 0.10 > "$t3_two/usage.json"
+    expect_where 'earliest weekly reset' "$two|1|" agy where
+    usage 2099-12-01T12:00:00Z 0.25 0 > "$t3_two/usage.json"
+    expect_where 'short window exhausted' "$one|1|" agy where
+    usage 2099-12-01T12:00:00Z 0 0.10 > "$t3_two/usage.json"
+    expect_where 'weekly window exhausted' "$one|1|" agy where
+    usage 1970-01-01T00:00:00Z 1 1 > "$t3_two/usage.json"
+    expect_where 'weekly window has not started' "$one|1|" agy where
+    usage 2099-12-01T12:00:00Z 0 0 > "$t3_two/usage.json"
+    usage 2099-12-02T12:00:00Z 0 0 > "$t3_one/usage.json"
+    expect_where 'all accounts exhausted' "$two|1|" agy where
+    printf '{invalid json\n' > "$t3_two/usage.json"
+    rm "$t3_one/antigravity-oauth-token"
+    expect_where 'only account 2 signed in, usage unavailable' "$two|1|" agy where
+
+    mkdir -p "$HOME/.agy-3/.gemini/antigravity-cli"
+    if fish -c 'agy-account 3 where' >/dev/null 2>&1; then
+        fail 'launcher accepted a pre-existing unshared app-data directory'
+    fi
+
+    printf 'PASS: agy-account-check\n'
+
 file-ops-test:
     #!/usr/bin/env bash
     set -euo pipefail

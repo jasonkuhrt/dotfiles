@@ -1,0 +1,7 @@
+#!/bin/sh
+# Delete the scoped branch when CodexBar itself forces file storage (docs/codexbar.md).
+if [ "${SSH_TTY:-}" = codexbar-scoped ]; then
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 exec "${AGY_ACCOUNT_BIN:-/opt/homebrew/bin/agy}" "$@"
+fi
+
+HOME="${AGY_ACCOUNT_HOME:-$HOME}" exec fish -c 'agy $argv' -- "$@"

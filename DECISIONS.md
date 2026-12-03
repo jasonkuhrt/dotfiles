@@ -502,3 +502,43 @@ the app's default if agents act on attached threads without authority.
   holds `ElectronAsarIntegrity`, read 2026-11-30.
 - The ask to T3 Code to drop the sentence:
   [pingdotgg/t3code discussion 46156](https://github.com/pingdotgg/t3code/discussions/46156).
+
+## Decision 19: Keep Linked T3 Code Review and Design-Feedback Threads Unarchived
+
+**Context**
+
+In T3 Code 0.1.13, `t3_thread_organize(action: 'archive')` hides a
+delegated child thread behind "This thread is no longer available." when
+opened through its `t3-thread://` link (`apps/web/src/threadRoutes.ts:32-60`
+checks archive status and ignores settlement status).
+
+On 2026-12-03, a lead collected a requested Fable `xhigh` design review,
+archived the child thread, and sent its link to Jason, who hit the
+unavailable screen when opening it.
+
+**Decision**
+
+The global `AGENTS.md` (`## T3 Code`, with a pointer near the top for
+Antigravity's 24 KB inline cap) instructs agents to leave any T3 Code
+review or design-feedback child thread unarchived when its link has been
+shared with Jason or will be shared with him.
+
+**Value and cost**
+
+Every design-feedback and peer-review link in chat remains readable even
+after the work closes out. Retaining finished review child threads leaves
+more settled child threads unarchived in T3 Code's history and adds a few
+lines to the global rules file.
+
+**Revisit**
+
+Remove the rule once the installed T3 Code client can open an archived
+delegated child thread from its existing `t3-thread://` link.
+
+**Sources**
+
+- `pingdotgg/t3code` `v0.1.13`:
+  `apps/server/src/orchestration-v2/ThreadSettlementService.ts:383-404`
+  and `apps/web/src/threadRoutes.ts:32-60`, verified 2026-12-03.
+- Instruction review: `gpt-6.2-sol` at `xhigh` (Pass with edits),
+  2026-12-03.

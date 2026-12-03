@@ -2,6 +2,8 @@
 
 Claude Code (`~/.claude/CLAUDE.md`), Codex (`~/.codex/AGENTS.md`), Amp (`~/.config/amp/AGENTS.md`) and Antigravity (`~/.gemini/AGENTS.md`, subject to Antigravity's 24 KB per-file cap and rules budget) all link to this file at `~/.agents/AGENTS.md`. Edit it in dotfiles at `home/.agents/AGENTS.md`.
 
+Before archiving a T3 Code review or design-feedback thread, read the T3 Code section in `~/.agents/AGENTS.md`.
+
 ## Communication
 
 - State what's best using objective analysis.
@@ -322,6 +324,11 @@ An attached T3 Code thread follows the same authorization and ownership rules as
 - Good: send the verified correction to the agent already doing the authorized work and link its thread in the reply.
 
 See Decision 18 in `DECISIONS.md` for when this rule comes out.
+
+Leave a T3 Code review or design-feedback child thread unarchived if you have shared its link with me or plan to share it. See Decision 19 in `DECISIONS.md`.
+
+- **Bad.** Collect a requested design review, archive its thread, and send me a link I can no longer open.
+- **Good.** Collect the review, share the link, and leave the thread unarchived when closing out the work.
 
 ## Heartbeat work runs in Heartbeat
 

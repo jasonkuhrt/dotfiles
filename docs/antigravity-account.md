@@ -64,7 +64,7 @@ The success envelope has `conversation_id`, `status: "SUCCESS"`, `response` and 
 
 ## CodexBar
 
-CodexBar 0.85.0's scoped Antigravity probe stages its own OAuth login in a temporary `HOME` and resolves `agy` on the login PATH. For the exact marker `SSH_TTY=codexbar-scoped`, `~/.local/shims/agy` preserves that home and every argument and execs `/opt/homebrew/bin/agy` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. Profile preparation and auto-selection are bypassed for that call. CodexBar's accounts still authenticate through CodexBar. [Exact 0.85.0 source](https://github.com/steipete/CodexBar/blob/v0.85.0/Sources/CodexBarCore/Providers/Antigravity/AntigravityScopedPrintFetch.swift), [local CodexBar setup](codexbar.md).
+CodexBar 0.85.0's scoped Antigravity probe stages its own OAuth login in a temporary `HOME` and resolves `agy` on the login PATH. For the exact marker `SSH_TTY=codexbar-scoped`, `~/.local/shims/agy` preserves that home and every argument and execs `/opt/homebrew/bin/agy` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. Profile preparation and auto-selection are bypassed for that call. CodexBar's accounts still authenticate through CodexBar; opt-in quota refresh from an existing CLI profile is tracked in [the upstream feature request](https://github.com/steipete/CodexBar/issues/5264). [Exact 0.85.0 source](https://github.com/steipete/CodexBar/blob/v0.85.0/Sources/CodexBarCore/Providers/Antigravity/AntigravityScopedPrintFetch.swift), [local CodexBar setup](codexbar.md).
 
 ## Verification on macOS
 

@@ -15,24 +15,12 @@ MeOS runs `meos-sys-clean` at 04:30 every day (launchd
 `com.jasonkuhrt.meos-sys-clean`), and every hour while the disk has under
 50 GB free (`com.jasonkuhrt.meos-sys-clean-short`, `run --when-short`): on
 2026-11-08 Go's cache grew from nothing to 77 GB between one morning's run and
-midnight. Code in `~/meos/.machinery/code/lib/sys-clean/`. Its
-policy lives in that code's `POLICY`; each step takes back only what its owner
-can rebuild or has already preserved:
-
-| Step | What it does | Skips when |
-|---|---|---|
-| Worktrees | `git-cleanup` plan and apply on Heartbeat | a changed file in the primary checkout was written in the last 24 hours |
-| Git packs | `git repack -a -d` on Heartbeat when it holds more than 50 packs (a partial clone refetching the same blobs piled up 91 GB on 2026-11-26) | 50 packs or fewer |
-| Reference clones | keeps the fewest heads in `~/repo-references` (below), saving any uncommitted work first | per head: written in the last 3 days, or a submodule with uncommitted changes; a clone also when its commit is only here, or it has a stash or unpushed commits |
-| Cargo targets | deletes a `target/` (with `CACHEDIR.TAG` and a sibling `Cargo.toml`) under `~/projects` and `~/repo-references` with no file written in 3 days | |
-| Go cache | keeps `go env GOCACHE` to its 20 GB most recently used entries | Go isn't installed |
-| pnpm store | `pnpm store prune` | a pnpm install is running: the prune has no lock and would sweep packages it is linking |
-| Homebrew | `brew cleanup --prune=7` | |
-| Trash | deletes what was trashed more than 7 days ago (moving into the Trash sets an item's ctime) | an item another user owns, such as an app installer's files: it needs `sudo` |
+midnight. The daily clean's thresholds and step order live in `POLICY` and
+`steps()` in `~/meos/.machinery/code/lib/sys-clean/clean.ts`.
 
 - Run it now: `just sys-clean` in `~/meos`. One run at a time; a second fails at once.
 - Log: `~/Library/Logs/meos-sys-clean/run.log`, one line per step with what it freed.
-- A failed step files a beads task under the MeOS area (`--external-ref sys-clean:<step>`). A git-cleanup repair is resumed through the `git-cleanup` skill, with the journal the task names.
+- When a daily step fails, check its entry in `run.log`. The daily clean reuses an open repair task or attempts to file one under `sys-clean:<step>`. If the current failure names a `git-cleanup` journal, follow that skill's repair workflow with the named journal.
 
 **Reference clones keep the fewest heads.** Heads are grouped by their
 origin (`owner/repo`):
@@ -43,8 +31,9 @@ origin (`owner/repo`):
   brings a version back.
 - A fork (a `jasonkuhrt/` remote) keeps its clones; its worktrees are extra.
   Removing one keeps its branch in the clone, so `git worktree add` restores it.
-- Every other extra head goes. The only ones kept are in the skip column, and
-  uncommitted work is saved first.
+- The `verdict` function in `clean.ts` determines which extra heads stay.
+  Before removing a selected head, the daily clean saves any tracked and
+  nonignored changes.
   - **A worktree:** its changes, and any commits no branch holds, become a
     commit whose parent is its HEAD, on
     `refs/sys-clean/preserved/<name>/<time>` in its clone, which stays. To
@@ -120,18 +109,19 @@ The order matters: processes hold worktrees open, so they go first.
    alive after 10 seconds.
 2. **The daily disk clean, now:** `just sys-clean` in `~/meos`. Its policy is
    standing; it needs no OK.
-3. **Empty the Trash**, all of it, when disk is short: `find ~/.Trash
-   -mindepth 1 -maxdepth 1 -exec rm -rf {} +`. The daily clean only deletes
-   items trashed over 7 days ago, so agents' recent trash stays undoable until
-   this step. An item another user owns needs `sudo`: give Jason the one-line
-   command.
+3. **Empty the Trash** when disk is short: `find ~/.Trash -mindepth 1 -maxdepth
+   1 -exec rm -rf {} +`. If macOS denies the shell access, use Finder's Empty
+   Trash when it can complete the authorized cleanup. If Jason needs to act,
+   give him the one-line command to run from a terminal with Trash access. If a
+   specific item requires administrator access, identify the item and give him
+   the one-line command for that item.
 4. **What the daily clean skips or can't reach.**
    - A worktrees step it skipped because the primary checkout is in use:
      the `git-cleanup` skill by hand, once that session is done.
    - A reference head the daily clean couldn't save or remove (its log says
-     `failed:`): fix the step in `~/meos/code/lib/sys-clean/` and run it
-     again. Never leave a head that could be saved and removed, and never
-     defer one because disk isn't short.
+     `failed:`): fix the step in `~/meos/.machinery/code/lib/sys-clean/` and
+     run it again. Never leave a head that could be saved and removed, and
+     never defer one because disk isn't short.
    - Other repositories with many worktrees: the `git-cleanup` skill.
 5. **Background apps.** These are helpers using more than 10% CPU with nothing
    visible to show for it, such as updater agents. Quitting an app is his to do: name it.

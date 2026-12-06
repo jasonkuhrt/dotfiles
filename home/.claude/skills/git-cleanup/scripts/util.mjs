@@ -89,23 +89,74 @@ export const siblingWorktreePath = (mainPath, branch) =>
     `${path.basename(mainPath)}.${branch.replaceAll('/', '-')}`,
   );
 
-const worktreeOfBranch = async (repo, branch) => {
+/**
+ * @description Extract the clove clone name from Git's worktree lock reason
+ * (`clove clone: remove it with \`clove rm <name>\` ...`), or null for any
+ * other lock.
+ */
+export function cloveCloneFromLockReason(reason) {
+  if (!reason) return null;
+  const match = reason.match(
+    /^clove clone: remove it with `clove rm ([^`\s]+)`/,
+  );
+  return match ? match[1] : null;
+}
+
+export async function listWorktreeEntries(repo) {
   const raw = await git(repo, ['worktree', 'list', '--porcelain', '-z']);
+  const entries = [];
   let current = null;
   for (const field of raw.split('\0')) {
-    if (field.startsWith('worktree '))
-      current = field.slice('worktree '.length);
-    else if (field === `branch refs/heads/${branch}`) return current;
+    if (!field) {
+      if (current) entries.push(current);
+      current = null;
+    } else if (field.startsWith('worktree ')) {
+      current = {
+        path: field.slice('worktree '.length),
+        branch: null,
+        locked: null,
+        prunable: null,
+      };
+    } else if (current && field.startsWith('branch refs/heads/')) {
+      current.branch = field.slice('branch refs/heads/'.length);
+    } else if (current && field.startsWith('locked')) {
+      current.locked = field.length > 6 ? field.slice(7) : '';
+    } else if (current && field.startsWith('prunable')) {
+      current.prunable = field.length > 8 ? field.slice(9) : '';
+    }
   }
-  return null;
-};
+  if (current) entries.push(current);
+  return entries;
+}
 
 /**
  * @description Remove the linked worktree of `branch`, keeping the branch; Git
- * finds it by branch, as Worktrunk does, unless `worktreePath` names it. Both
- * tools refuse a worktree with uncommitted changes.
+ * finds it by branch, as Worktrunk does, unless `worktreePath` names it. Clove
+ * clones carry a git worktree lock so plain git/wt cannot delete their disk
+ * images and are removed via `clove remove --keep-branch --no-teardown`. All
+ * paths refuse a worktree with uncommitted changes.
  */
 export async function removeWorktree(repo, branch, worktreePath) {
+  const entries = await listWorktreeEntries(repo);
+  const entry =
+    (worktreePath
+      ? entries.find((item) => item.path === worktreePath)
+      : null) ?? entries.find((item) => item.branch === branch);
+  const cloveClone = cloveCloneFromLockReason(entry?.locked);
+  if (cloveClone)
+    return await run(
+      'clove',
+      [
+        'remove',
+        '-C',
+        repo,
+        '--keep-branch',
+        '--no-teardown',
+        '--keep-forks',
+        cloveClone,
+      ],
+      { cwd: repo },
+    );
   if (await hasWorktrunk())
     return await run('wt', [
       '-C',
@@ -116,7 +167,7 @@ export async function removeWorktree(repo, branch, worktreePath) {
       '--no-delete-branch',
       branch,
     ]);
-  const target = worktreePath ?? (await worktreeOfBranch(repo, branch));
+  const target = worktreePath ?? entry?.path ?? null;
   if (target === null) throw new Error(`No worktree checks out ${branch}.`);
   return await run('git', ['-C', repo, 'worktree', 'remove', target]);
 }

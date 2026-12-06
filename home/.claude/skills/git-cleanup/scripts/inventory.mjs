@@ -2,7 +2,13 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { meaningfulLocalActivity } from './activity.mjs';
-import { git, hasWorktrunk, run } from './util.mjs';
+import {
+  cloveCloneFromLockReason,
+  git,
+  hasWorktrunk,
+  listWorktreeEntries,
+  run,
+} from './util.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GITHUB_HOST = 'github.com';
@@ -435,6 +441,7 @@ const readRemoteHeads = async (repo, remotes) => {
 const decideBranch = ({
   isMain,
   requiresReview,
+  unmountedClove,
   pr,
   old,
   ageDays,
@@ -453,6 +460,13 @@ const decideBranch = ({
       rule: 'pending_main_dirt_review',
       reason:
         'Explicit codex-cleanup-review marker protects pending primary-checkout dirt review.',
+    };
+  }
+  if (unmountedClove) {
+    return {
+      decision: 'keep',
+      rule: 'unmounted_clove_clone',
+      reason: `Clove clone ${unmountedClove.clone} is unmounted; mount it with \`clove path ${unmountedClove.clone}\` before cleanup so local state can be inspected.`,
     };
   }
   if (pr?.state === 'MERGED' || pr?.state === 'CLOSED') {
@@ -556,29 +570,36 @@ export async function inventory(repo, options = {}) {
   const worktrunk = !readOnly && (await hasWorktrunk(wtCommand));
   const refFormat =
     '%(refname:short)%00%(objectname)%00%(committerdate:iso-strict)%00%(upstream:short)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(subject)%00';
-  const [commonDirOutput, remoteDetection, wtResult, refsRaw, reviewConfigRaw] =
-    await Promise.all([
-      git(repoRoot, ['rev-parse', '--git-common-dir']),
-      detectRemote(repoRoot, requestedRemote),
-      !worktrunk
-        ? gitWorktrees(repoRoot)
-        : run(
-            wtCommand,
-            [
-              '-C',
-              repoRoot,
-              '--config-set',
-              'list.full=false',
-              'list',
-              '--format=json',
-              '--branches',
-              '--no-progressive',
-            ],
-            { env: { GIT_OPTIONAL_LOCKS: '0' } },
-          ),
-      git(repoRoot, ['for-each-ref', `--format=${refFormat}`, 'refs/heads']),
-      readReviewMarkers(repoRoot),
-    ]);
+  const [
+    commonDirOutput,
+    remoteDetection,
+    wtResult,
+    worktreeEntries,
+    refsRaw,
+    reviewConfigRaw,
+  ] = await Promise.all([
+    git(repoRoot, ['rev-parse', '--git-common-dir']),
+    detectRemote(repoRoot, requestedRemote),
+    !worktrunk
+      ? gitWorktrees(repoRoot)
+      : run(
+          wtCommand,
+          [
+            '-C',
+            repoRoot,
+            '--config-set',
+            'list.full=false',
+            'list',
+            '--format=json',
+            '--branches',
+            '--no-progressive',
+          ],
+          { env: { GIT_OPTIONAL_LOCKS: '0' } },
+        ),
+    listWorktreeEntries(repoRoot),
+    git(repoRoot, ['for-each-ref', `--format=${refFormat}`, 'refs/heads']),
+    readReviewMarkers(repoRoot),
+  ]);
   const commonDirRaw = commonDirOutput.trim();
   const commonDir = await fs.realpath(path.resolve(repoRoot, commonDirRaw));
   if (!remoteDetection.remote) {
@@ -684,11 +705,27 @@ export async function inventory(repo, options = {}) {
     activity.branches.map((item) => [item.branch, item]),
   );
 
-  // A checkout removed while the inventory was read is no longer a worktree of its branch.
+  // A checkout removed while the inventory was read is no longer a worktree of its branch,
+  // unless it is a locked clove clone whose disk image is currently unmounted.
+  const cloveCloneByPath = new Map();
+  for (const entry of worktreeEntries) {
+    const clone = cloveCloneFromLockReason(entry.locked);
+    if (clone) cloveCloneByPath.set(entry.path, clone);
+  }
   const vanishedWorktrees = new Set(activity.vanishedWorktrees);
-  const liveWorktreeRows = worktreeRows.filter(
-    (row) => !vanishedWorktrees.has(row.worktree.path),
-  );
+  const unmountedCloveByBranch = new Map();
+  const liveWorktreeRows = worktreeRows.filter((row) => {
+    if (!vanishedWorktrees.has(row.worktree.path)) return true;
+    const clone = cloveCloneByPath.get(row.worktree.path);
+    if (clone && row.branch) {
+      unmountedCloveByBranch.set(row.branch, {
+        path: row.worktree.path,
+        clone,
+      });
+      return true;
+    }
+    return false;
+  });
   const worktreesByBranch = new Map();
   for (const row of liveWorktreeRows) {
     if (!row.branch) continue;
@@ -703,6 +740,7 @@ export async function inventory(repo, options = {}) {
     const isMain =
       rows.some((item) => item.worktree.main) || row.branch === mainRow.branch;
     const requiresReview = reviewMarkers.get(row.branch) === true;
+    const unmountedClove = unmountedCloveByBranch.get(row.branch) ?? null;
     const { pr, armedPr } = selectPullRequests(
       prSource.pullRequests,
       repository,
@@ -741,6 +779,7 @@ export async function inventory(repo, options = {}) {
       ...decideBranch({
         isMain,
         requiresReview,
+        unmountedClove,
         pr,
         old: activityAt !== null && Date.parse(activityAt) < cutoff.getTime(),
         ageDays,

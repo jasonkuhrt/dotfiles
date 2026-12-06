@@ -62,28 +62,46 @@ projects no longer existed.
 
 ## 1. Measure
 
-Run these together and keep the numbers for the before-and-after:
+Run these instant checks first and keep the numbers for the before-and-after:
 
 ```bash
 sysctl -n hw.ncpu hw.memsize; sysctl vm.loadavg vm.swapusage
 memory_pressure | tail -1
 ps -Ao pcpu,pmem,rss,comm -r | head -20
-df -h /System/Volumes/Data | tail -1
+df -h /System/Volumes/Data /System/Volumes/VM
+tail -30 ~/Library/Logs/meos-sys-clean/run.log
 ```
+
+Before starting any full-volume walk, check the known high-churn culprits with
+instant metadata commands (no recursive `du` or `find` over millions of inodes):
+
+- `ls -ldh ~/.t3/userdata/*-tmp/*/run-*/node-compile-cache/*` (T3 per-run
+  `TMPDIR` compile caches can hit the 65,535-entry APFS link cap in hours)
+- `ls -lh ~/projects/heartbeat-chat/Heartbeat/.git/objects/pack/tmp_pack_*`
+- `git -C ~/projects/heartbeat-chat/Heartbeat worktree list --porcelain`
+  (count worktrees, detached heads, and locked clove clones)
+- `clove status` and `clove trash`
+- `go env GOCACHE` (standing policy caps it at 20 GB; clearing it frees ~20 GB
+  instantly during an emergency)
 
 Group memory by process family (node, chrome, claude, codex/chatgpt, other),
 summing `ps -Ao rss,comm` by name. Group node by worktree: map each pid's cwd
-(`lsof -a -p <pid> -d cwd -Fn`) to its git worktree root.
+(`lsof -a -p <pid> -d cwd -Fn`) to its git worktree root, separating live
+`vpp prove` / `mac-queue` jobs from idle orphans.
 
-For disk, map the whole data volume with `dust` (Homebrew, installed), in the
-background since it takes about 5 minutes:
+For full disk attribution, map `/System/Volumes/Data` with `dust` (Homebrew,
+installed) only when space is still unexplained after checking the known
+culprits above—never block an emergency cleanup (<10 GB free) behind a full
+volume walk, and never run overlapping `dust`, `du`, and `find` scans on a
+loaded machine (21M+ inodes can take >10 minutes under high load):
 
 ```bash
 dust -x -p -b -d 3 -n 70 /System/Volumes/Data 2>/dev/null
 ```
 
-Show it as one table of the buckets that matter, grouped by what they are
-(code and agents, games, macOS and apps, Jason's files, Trash), each with GB.
+When `dust` runs, show it as one table of the buckets that matter, grouped by
+what they are (code and agents, games, macOS and apps, Jason's files, Trash),
+each with GB.
 
 - What a delete freed is the change in `df`, never `dust` or `du`: APFS
   clones and pnpm's hard links count the same bytes in several places. On
@@ -118,6 +136,12 @@ The order matters: processes hold worktrees open, so they go first.
 4. **What the daily clean skips or can't reach.**
    - A worktrees step it skipped because the primary checkout is in use:
      the `git-cleanup` skill by hand, once that session is done.
+   - Detached worktrees (`git-cleanup` only sweeps branches): preserve any
+     unreachable HEAD commit to `refs/sys-clean/preserved/<name>/<time>`, drop
+     stale `watchman` watches, and remove clean old detached worktrees.
+   - Unmounted clove clones (`git-cleanup` keeps them so uninspected changes
+     aren't lost): mount with `clove path <name>` or remove clean merged ones
+     with `clove rm <name>` and `clove trash empty`.
    - A reference head the daily clean couldn't save or remove (its log says
      `failed:`): fix the step in `~/meos/.machinery/code/lib/sys-clean/` and
      run it again. Never leave a head that could be saved and removed, and

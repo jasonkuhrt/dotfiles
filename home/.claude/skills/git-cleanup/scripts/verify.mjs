@@ -30,7 +30,13 @@ import {
   verifyPreservation,
   verifyStagedSession,
 } from './preserve.mjs';
-import { git, hasWorktrunk, removeWorktree, run } from './util.mjs';
+import {
+  cloveCloneFromLockReason,
+  git,
+  hasWorktrunk,
+  removeWorktree,
+  run,
+} from './util.mjs';
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'wt-cleanup-verify-'));
 const repo = path.join(root, 'repo');
@@ -4110,6 +4116,7 @@ exit 0
     await verifyRemoteDivergenceRepair(root, checks);
     await verifyArmedPrPreservation(root, checks);
     await verifyPreservationHazards(root, checks);
+    await verifyCloveWorktrees(root, checks);
     await verifyCliEntrypoint(root, checks);
     await verifyInternalSessionTargets(base);
     await verifySessionObjectHashes();
@@ -4120,4 +4127,162 @@ exit 0
 } finally {
   // Every fixture worktree is beneath this uniquely owned temporary root.
   await fs.rm(root, { recursive: true, force: true });
+}
+
+async function verifyCloveWorktrees(rootPath, checks) {
+  assert.equal(
+    cloveCloneFromLockReason(
+      "clove clone: remove it with `clove rm fix-hea-10242` (git can't unmount or delete its disk image)",
+    ),
+    'fix-hea-10242',
+  );
+  assert.equal(cloveCloneFromLockReason('manual lock'), null);
+  assert.equal(cloveCloneFromLockReason(null), null);
+
+  const fixtureRoot = path.join(rootPath, 'clove-worktrees');
+  const fixtureRepo = path.join(fixtureRoot, 'repo');
+  const fixtureRemote = path.join(fixtureRoot, 'origin.git');
+  const fakeBin = path.join(fixtureRoot, 'bin');
+  const logFile = path.join(fixtureRoot, 'clove-calls.log');
+  await fs.mkdir(fakeBin, { recursive: true });
+  await run('git', ['init', '--bare', fixtureRemote]);
+  await run('git', ['init', '-b', 'develop', fixtureRepo]);
+  await git(fixtureRepo, ['config', 'user.name', 'Fixture']);
+  await git(fixtureRepo, ['config', 'user.email', 'fixture@example.com']);
+  await git(fixtureRepo, ['remote', 'add', 'origin', fixtureRemote]);
+  await fs.writeFile(path.join(fixtureRepo, 'base.txt'), 'base\n');
+  await git(fixtureRepo, ['add', 'base.txt']);
+  await commit(fixtureRepo, 'initial', oldEnv);
+  await git(fixtureRepo, ['push', '-u', 'origin', 'develop']);
+  const baseSha = (await git(fixtureRepo, ['rev-parse', 'HEAD'])).trim();
+
+  const mountedPath = path.join(fixtureRoot, 'clones', 'feat-clove-mounted');
+  const unmountedPath = path.join(
+    fixtureRoot,
+    'clones',
+    'feat-clove-unmounted',
+  );
+  await fs.mkdir(path.dirname(mountedPath), { recursive: true });
+  await git(fixtureRepo, [
+    'worktree',
+    'add',
+    '-b',
+    'feat/clove-mounted',
+    mountedPath,
+    baseSha,
+  ]);
+  await git(fixtureRepo, [
+    'worktree',
+    'lock',
+    '--reason',
+    "clove clone: remove it with `clove rm feat-clove-mounted` (git can't unmount or delete its disk image)",
+    mountedPath,
+  ]);
+  await git(fixtureRepo, [
+    'worktree',
+    'add',
+    '-b',
+    'feat/clove-unmounted',
+    unmountedPath,
+    baseSha,
+  ]);
+  await git(fixtureRepo, [
+    'worktree',
+    'lock',
+    '--reason',
+    "clove clone: remove it with `clove rm feat-clove-unmounted` (git can't unmount or delete its disk image)",
+    unmountedPath,
+  ]);
+  // Simulate an unmounted clove disk image while git keeps the locked worktree entry.
+  await fs.rm(unmountedPath, { recursive: true, force: true });
+
+  const mountedReal = await fs.realpath(mountedPath);
+  const fakeClove = path.join(fakeBin, 'clove');
+  await fs.writeFile(
+    fakeClove,
+    `#!/usr/bin/env node
+const fs = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(logFile)}, JSON.stringify(args) + '\\n');
+const repoIndex = args.indexOf('-C');
+const targetRepo = repoIndex >= 0 ? args[repoIndex + 1] : process.cwd();
+execFileSync('git', ['-C', targetRepo, 'worktree', 'unlock', ${JSON.stringify(mountedReal)}]);
+execFileSync('git', ['-C', targetRepo, 'worktree', 'remove', ${JSON.stringify(mountedReal)}]);
+`,
+    { mode: 0o755 },
+  );
+
+  const makePr = (number, branch, state, createdAt, updatedAt) => ({
+    number,
+    state,
+    createdAt,
+    updatedAt,
+    headRefName: branch,
+    head: { ref: branch, repo: { full_name: identity.nameWithOwner } },
+    base: { repo: { full_name: identity.nameWithOwner } },
+  });
+  const fixtureEvidence = {
+    repository: identity,
+    pullRequests: [
+      makePr(
+        901,
+        'feat/clove-mounted',
+        'MERGED',
+        '2026-09-01T00:00:00Z',
+        '2026-09-01T00:00:00Z',
+      ),
+      makePr(
+        902,
+        'feat/clove-unmounted',
+        'MERGED',
+        '2026-09-01T00:00:00Z',
+        '2026-09-01T00:00:00Z',
+      ),
+    ],
+  };
+  const previousPath = process.env.PATH ?? '';
+  process.env.PATH = `${fakeBin}${path.delimiter}${previousPath}`;
+  try {
+    const plan = await inventory(fixtureRepo, {
+      remote: 'origin',
+      prEvidence: fixtureEvidence,
+      activityStateRoot: path.join(fixtureRoot, 'activity'),
+    });
+    const mountedRow = row(plan, 'feat/clove-mounted');
+    const unmountedRow = row(plan, 'feat/clove-unmounted');
+    assert.equal(mountedRow.decision, 'remove_after_preservation');
+    assert.equal(unmountedRow.decision, 'keep');
+    assert.equal(unmountedRow.rule, 'unmounted_clove_clone');
+    assert.ok(unmountedRow.path);
+
+    const result = await applyPlan(plan, {
+      prEvidence: fixtureEvidence,
+      activityStateRoot: path.join(fixtureRoot, 'activity'),
+      journalFile: path.join(fixtureRoot, 'clove.journal.json'),
+    });
+    assert.equal(result.complete, true);
+    assert.equal(result.failures.length, 0);
+    assert.equal(result.records.length, 1);
+    assert.equal(result.records[0].branch, 'feat/clove-mounted');
+    assert.equal(result.records[0].phase, 'removed');
+
+    const calls = (await fs.readFile(logFile, 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], 'remove');
+    assert.equal(calls[0][1], '-C');
+    assert.ok(calls[0].includes('--keep-branch'));
+    assert.ok(calls[0].includes('--no-teardown'));
+    assert.ok(calls[0].includes('--keep-forks'));
+    assert.equal(calls[0].at(-1), 'feat-clove-mounted');
+    await assert.rejects(fs.lstat(mountedPath), { code: 'ENOENT' });
+  } finally {
+    process.env.PATH = previousPath;
+  }
+  checks.push(
+    'mounted clove-locked worktrees remove via clove remove --keep-branch --no-teardown --keep-forks and unmounted clove clones stay retained instead of failing ownership checks',
+  );
 }

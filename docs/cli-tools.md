@@ -39,7 +39,6 @@ Full list in `home/.config/fish/config.fish`.
 | Monitor     | `duf`        | Modern df with colors                 | `duf`                                           |
 | Monitor     | `procs`      | Modern ps with colors/tree            | `procs`, `procs --tree`                         |
 | Monitor     | `watch`      | Run command repeatedly                | `watch -n 2 'kubectl get pods'`                 |
-| Monitor     | `watchman`   | Watch files for changes               | (used by tools like Jest)                       |
 | **Network** | `doggo`      | Colorized dig/DNS lookup              | `doggo example.com`, `doggo MX gmail.com`       |
 | Network     | `gping`      | Ping with live graph                  | `gping google.com cloudflare.com`               |
 | Network     | `networkQuality` | Built-in macOS network speed/quality test | `networkQuality`                           |

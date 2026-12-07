@@ -111,7 +111,6 @@ brew "oath-toolkit"  # TOTP code generation from keychain-stored secrets (oathto
 
 # System utilities
 brew "watch"         # run command repeatedly
-brew "watchman"      # file watcher
 brew "wget"
 brew "sevenzip"      # 7-Zip (yazi archive preview)
 brew "duti"          # default document and URL handlers

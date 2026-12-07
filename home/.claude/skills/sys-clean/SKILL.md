@@ -1,13 +1,14 @@
 ---
 name: sys-clean
-description: Use when Jason says "sys clean", says his Mac is slow, hot, loud, swapping, out of memory or out of disk, asks what is eating CPU, RAM or disk, asks to clean up or optimize his machine, or when an agent finds the machine near the 95% capacity limit before heavy work. Measures the machine (the disk with dust), runs the daily disk clean now, empties the Trash, then the routines that need judgment (idle dev processes, background apps, what the daily clean can't reach), and measures again.
+description: Use when Jason says "sys clean", says his Mac is slow, hot, loud, swapping, out of memory or out of disk, asks what is eating CPU, RAM or disk, asks to clean up or optimize his machine, or when an agent finds the machine near the 95% capacity limit before heavy work. Also use routine 1 alone when an agent finds an apparently idle dev process, or a dev service holding memory it grew while idle. A full run measures the machine (the disk with dust), runs the daily disk clean now, empties the Trash, then the routines that need judgment (idle dev processes, background apps, what the daily clean can't reach), and measures again.
 ---
 
 # Sys clean
 
 Jason will not run maintenance tasks himself. This skill is how his Mac gets
-looked after: you measure it, run every routine below, and show what each one
-freed. Each routine has its own owner and policy; this skill only composes them.
+looked after. For a full sys-clean, measure the machine, run the applicable
+routines below, and report what each one freed. Each routine has its own owner
+and policy; this skill only composes them.
 
 ## The daily disk clean
 
@@ -119,12 +120,22 @@ Open with the verdict: which resource is short and by how much.
 
 The order matters: processes hold worktrees open, so they go first.
 
-1. **Idle dev processes.** These are node, Playwright Chromium, Maple and
-   Alchemy processes in a worktree with no live agent session. Check Claude
-   sessions with `mcp__ccd_session_mgmt__list_sessions`, and check the
-   worktree for recent file changes. Never touch a worktree with a running
-   session. Send `kill` (TERM) first, and `kill -9` only to processes still
-   alive after 10 seconds.
+1. **Idle dev processes and services.** Clean one as soon as you find it and
+   verify it is idle, with no ask and no full sys-clean. Idle means no live
+   agent session in any harness owns it and its worktree shows no recent file
+   changes. Check Claude sessions with `mcp__ccd_session_mgmt__list_sessions`,
+   and the process's parent chain for Codex, Antigravity and T3 Code. Never
+   touch a worktree with a running session.
+   - Orphaned node, Playwright Chromium, Maple and Alchemy processes: send
+     `kill` (TERM) first, and `kill -9` only to a process still alive after 10
+     seconds.
+   - A dev service a LaunchAgent keeps running whose memory grew while it sat
+     idle: once no job or client is using it, restart it
+     (`launchctl kickstart -k gui/$UID/<label>`) and check it answers. Docling
+     Serve takes new attachments from Docbank at any hour: restart it only
+     when `~/.local/state/docling-serve/leases/` is empty and the end of its
+     `serve.log` shows no conversion running, then check
+     `curl -sf http://127.0.0.1:5001/health`.
 2. **The daily disk clean, now:** `just sys-clean` in `~/meos`. Its policy is
    standing; it needs no OK.
 3. **Empty the Trash** when disk is short: `find ~/.Trash -mindepth 1 -maxdepth
@@ -137,8 +148,8 @@ The order matters: processes hold worktrees open, so they go first.
    - A worktrees step it skipped because the primary checkout is in use:
      the `git-cleanup` skill by hand, once that session is done.
    - Detached worktrees (`git-cleanup` only sweeps branches): preserve any
-     unreachable HEAD commit to `refs/sys-clean/preserved/<name>/<time>`, drop
-     stale `watchman` watches, and remove clean old detached worktrees.
+     unreachable HEAD commit to `refs/sys-clean/preserved/<name>/<time>`, and
+     remove clean old detached worktrees.
    - Unmounted clove clones (`git-cleanup` keeps them so uninspected changes
      aren't lost): mount with `clove path <name>` or remove clean merged ones
      with `clove rm <name>` and `clove trash empty`.
@@ -164,12 +175,23 @@ Already settled, and not to be raised again:
 - The Dropbox, Google and Steam updater LaunchAgents are disabled
   (`launchctl disable gui/$UID/<label>`).
 
-## 3. Ask once, then act
+## 3. Act, then show
 
-Show one table with each candidate from routines 1, 4 and 5, its routine, what
-it frees (GB or CPU %), and why it's safe. Ask once for the whole set ("Clean
-these 14?"). Then run the routines in order, and measure again to show the
-before and after.
+Routines 1 to 4 clean dev things and run without asking: routine 2 under its
+standing policy, routine 3 only when disk is short, and routine 4's removals
+after the preservation it describes. Name each app from routine 5 with what it
+holds; quitting it is his.
+
+- Bad: naming an idle Docling Serve holding 3.7 GB as one of "his apps" and
+  leaving it.
+- Good: checking that its consumers are idle, restarting it, and reporting
+  what that freed.
+
+Measure before and after, and show one table: each thing cleaned, its routine,
+and what it freed. Give a process's footprint and its resident memory
+separately: a footprint counts swapped and compressed pages, while resident
+memory and the file cache are what other programs can use. When memory
+prompted the clean, report the change in swap and in reclaimable memory.
 
 Never change a system setting, run sudo, or quit an app he is using. Name it
 and let him do it.

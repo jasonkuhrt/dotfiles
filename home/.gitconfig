@@ -243,3 +243,5 @@
 	archiveSafe = true
 [beads]
 	role = maintainer
+[vpp "prove"]
+	host = amp-orb

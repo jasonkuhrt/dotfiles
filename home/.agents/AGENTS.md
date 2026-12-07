@@ -246,6 +246,12 @@ When a dependency limitation blocks the requested outcome, explain what the inst
 - Bad: "msgvault's Codex provider is switched off on every platform. Turn the briefs off."
 - Good: "msgvault 0.25.0 excludes macOS from its Codex release gate and has no approved Codex builds even on Linux. macOS support needs a launcher that meets msgvault's isolation requirements and a Codex build that passes its release checks. Seatbelt is a candidate for the launcher. The open Codex sign-in issue is a place to raise macOS support."
 
+## Releases
+
+- A published version stays as it is once a newer one supersedes it. Being older, or carrying a defect a later release fixes, is never a reason to deprecate, unpublish or yank it, and a reply never lists it as open work or as a decision for me: the later release closes the defect.
+  - Bad: after `0.1.1` ships a fix to the package's `bin` path, a status lists `0.1.0` as still on npm and offers to deprecate it.
+  - Good: the status names `0.1.1` and what it fixes, and says nothing about `0.1.0`.
+
 ## Architecture Output Preference
 
 For architecture and design brainstorming:

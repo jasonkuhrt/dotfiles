@@ -383,7 +383,7 @@ Credentials live only in 1Password: MeOS is my default vault; Roman Shared holds
 - No agent run uses GPT-6.1 or runs GPT-6.2 at `max`. This holds for defaults, overrides, subagents and fallbacks.
   - Bad: run a GPT-6.1 fallback or carry `max` into a GPT-6.2 launch.
   - Good: select the OpenAI worker's configured model and effort.
-- Launch Fable or Astra only when Jason names that model for that piece of work in his own message. This applies to defaults, workers, reviewers, panels, inherited models, quota substitutions and fallbacks. A session Jason started on either model can do its own work.
+- Launch Fable or Astra only when Jason names that model for that piece of work in his own message, or when his roster for the project gives that work's role the model (Heartbeat: `Design Reviewer`). This applies to every other default, worker, reviewer, panel, inherited model, quota substitution and fallback. A session Jason started on either model can do its own work.
   - Bad: a Fable author starts another Fable run to review instructions when the OpenAI reviewer is out of quota.
   - Good: the author picks an eligible independent reviewer. A design panel uses Astra when Jason names it for that design.
 - Keep a Fable feedback session resumable for the life of its assignment. Resume it for follow-up rounds. When a handoff is necessary, use a supported route that carries its working context forward.

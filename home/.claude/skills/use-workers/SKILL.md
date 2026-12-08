@@ -58,7 +58,7 @@ launch and reconciliation.
 | OpenAI worker | Fully briefed work, bulk reads, mechanical edits and reviews | OpenAI quota; fresh context and result checking | Configured model and effort |
 | Opus   | Chat context, taste and design; lead, inheriting fork or subagent | Claude quota; an inheriting fork can reuse context               | Lead or Claude session/Agent tool, using the available Opus model |
 | Astra  | Reasoning worker or reviewer only when Jason names Astra for the work (Workflow Rules) | OpenAI quota; fresh context and result checking | `gpt-6-astra` |
-| Fable  | Claude worker or reviewer only when Jason names Fable for the work (Workflow Rules) | Claude quota; app or CLI session | Use the Claude route with the requested model id. From Codex, use `fable-review` for a review. |
+| Fable  | Claude worker or reviewer only when Jason names Fable for the work or his project roster's role gives it (Workflow Rules) | Claude quota; app or CLI session | Use the Claude route with the requested model id. From Codex, use `fable-review` for a review. |
 
 How it launches depends on where the lead runs; see
 [Where you run](#where-you-run). `gate-peer-review` owns whether existing

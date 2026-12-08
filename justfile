@@ -737,7 +737,8 @@ agy-account-check:
 
     tmpdir="$(mktemp -d)"
     trap 'rm -rf "$tmpdir"' EXIT
-    unset AGY_ACCOUNT_HOME SSH_TTY
+    unset AGY_ACCOUNT_HOME AGY_ACP_FORCE_FILE_STORAGE AGY_CLI_FORCE_FILE_TOKEN_STORAGE \
+        ANTIGRAVITY_APP_DATA_DIR ANTIGRAVITY_GEMINI_DIR GEMINI_HOME SSH_TTY
     export HOME="$tmpdir/home"
     export XDG_CONFIG_HOME="$HOME/.config"
     export AGY_ACCOUNT_BIN="$fake_agy"
@@ -794,6 +795,23 @@ agy-account-check:
     expect_where 'scoped launch from fish' "$tmpdir/scoped|1|codexbar-scoped" \
         env HOME="$tmpdir/scoped" SSH_TTY=codexbar-scoped fish -c 'agy where'
     [ ! -e "$tmpdir/scoped/.t3" ] || fail 'fish ran scoped profile setup'
+
+    expect_where 'T3 acp passes through with real HOME' "$tmpdir/t3home|/tmp/g||/tmp/a|acp --gemini-dir /tmp/g" \
+        env HOME="$tmpdir/t3home" GEMINI_HOME=/tmp/g ANTIGRAVITY_APP_DATA_DIR=/tmp/a agy acp --gemini-dir /tmp/g
+    [ ! -e "$tmpdir/t3home/.agy-1" ] || fail 'acp created .agy-1 profile'
+    expect_where 'T3 acp without profile env passes through' "$tmpdir/t3home||||acp --stdio" \
+        env HOME="$tmpdir/t3home" agy acp --stdio
+    expect_where 'T3 AGY_ACP_FORCE_FILE_STORAGE passes through shim' "$tmpdir/t3home|1|" \
+        env HOME="$tmpdir/t3home" AGY_ACP_FORCE_FILE_STORAGE=1 AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy where
+    expect_where 'explicit GEMINI_HOME passes through shim' "$tmpdir/t3home|1|" \
+        env HOME="$tmpdir/t3home" GEMINI_HOME=/tmp/g AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy where
+    expect_where 'explicit --app-data-dir passes through shim' "$tmpdir/t3home|1|" \
+        env HOME="$tmpdir/t3home" AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy where --app-data-dir=/tmp/a
+    expect_where 'explicit GEMINI_HOME passes through fish' "$tmpdir/t3home|1|" \
+        env HOME="$tmpdir/t3home" GEMINI_HOME=/tmp/g AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 fish -c 'agy where'
+    expect_where 'T3 acp passes through fish' "$tmpdir/t3home||||acp --stdio" \
+        env HOME="$tmpdir/t3home" fish -c 'agy acp --stdio'
+    [ ! -e "$tmpdir/t3home/.agy-1" ] || fail 'pass-through created .agy-1 profile'
 
     usage() {
         jq -cn --arg reset "$1" --argjson week "$2" --argjson short "$3" '

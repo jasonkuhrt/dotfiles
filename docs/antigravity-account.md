@@ -11,7 +11,7 @@ Use Homebrew's `antigravity-cli` at **1.5.22 or newer**. Run `brew upgrade --cas
 
 ## One file login per account for CLI and T3
 
-Each CLI account gets `HOME=~/.agy-N` and `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. The launcher links rules and skills from the real `~/.gemini` when present: `AGENTS.md`, `GEMINI.md`, `config/skills` and `config/skills.json`. The CLI and T3 share the matching instance's application-data directory through a symlink:
+Each CLI account gets `HOME=~/.agy-N` and `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. The launcher links rules and skills from the real `~/.gemini` when present: `AGENTS.md`, `GEMINI.md`, `config/skills` and `config/skills.json`. Embedded callers that already isolate their own profile — `agy acp`, or any call with `AGY_ACP_FORCE_FILE_STORAGE`, `GEMINI_HOME`, `ANTIGRAVITY_GEMINI_DIR`, `ANTIGRAVITY_APP_DATA_DIR`, `--gemini-dir`, or `--app-data-dir` — bypass the shim and exec `/opt/homebrew/bin/agy` directly so T3 Code keeps the real `HOME` (for `gh`, `infisical`, `~/.gitconfig`, etc.) and its own per-instance profile. The CLI and T3 share the matching instance's application-data directory through a symlink:
 
 ```text
 ~/.agy-N/.gemini/antigravity-cli

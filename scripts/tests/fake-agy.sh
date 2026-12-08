@@ -5,6 +5,9 @@ case "${1:-}" in
     where)
         printf '%s\n' "$HOME|${AGY_CLI_FORCE_FILE_TOKEN_STORAGE:-}|${SSH_TTY:-}"
         ;;
+    acp)
+        printf '%s\n' "$HOME|${GEMINI_HOME:-}|${ANTIGRAVITY_GEMINI_DIR:-}|${ANTIGRAVITY_APP_DATA_DIR:-}|$*"
+        ;;
     args)
         shift
         printf '<%s>\n' "$@"

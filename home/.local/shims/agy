@@ -4,4 +4,17 @@ if [ "${SSH_TTY:-}" = codexbar-scoped ]; then
     AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 exec "${AGY_ACCOUNT_BIN:-/opt/homebrew/bin/agy}" "$@"
 fi
 
+# Embedded hosts (such as T3 Code) run `acp` or pass explicit profile env vars/flags;
+# keep their HOME and profile isolation untouched.
+if [ "${1:-}" = acp ] || [ -n "${AGY_ACP_FORCE_FILE_STORAGE:-}${GEMINI_HOME:-}${ANTIGRAVITY_GEMINI_DIR:-}${ANTIGRAVITY_APP_DATA_DIR:-}" ]; then
+    exec "${AGY_ACCOUNT_BIN:-/opt/homebrew/bin/agy}" "$@"
+fi
+for arg in "$@"; do
+    case "$arg" in
+        --gemini-dir|--gemini-dir=*|--gemini_dir|--gemini_dir=*|--app-data-dir|--app-data-dir=*|--app_data_dir|--app_data_dir=*)
+            exec "${AGY_ACCOUNT_BIN:-/opt/homebrew/bin/agy}" "$@"
+            ;;
+    esac
+done
+
 HOME="${AGY_ACCOUNT_HOME:-$HOME}" exec fish -c 'agy $argv' -- "$@"

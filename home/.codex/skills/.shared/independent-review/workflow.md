@@ -97,7 +97,9 @@ and that review work has begun. Use that session for questions and follow-up.
 
 For a CLI run, follow `use-workers`'s "Launching from a Codex lead on a Mac"
 section, using the exact selected model in place of its example alias. Call
-plain `claude` so the user's account selector applies. Keep session
+the account launcher the invoking skill or global Workflow Rules name
+(`claude3` for Fable); otherwise call plain `claude` so the user's account
+selector applies. Keep session
 persistence enabled, record the session ID, and capture structured output
 with the actual response model. Feed a prepared prompt through stdin or
 terminate variadic options before a positional prompt so the CLI receives it.

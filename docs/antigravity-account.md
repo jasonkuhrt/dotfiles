@@ -1,13 +1,14 @@
 # Antigravity accounts
 
-`agy1` and `agy2` pin an Antigravity account. Plain `agy` follows `agy-default`, which starts at 1. Set `agy-default auto` in fish to use the quota about to expire. The choice persists across shells. From zsh or Bash, run `fish -c 'agy-default auto'`.
+`agy1`, `agy2` and `agy3` pin an Antigravity account. Plain `agy` follows `agy-default`, which starts at 1. Set `agy-default auto` in fish to use the quota about to expire. The choice persists across shells. From zsh or Bash, run `fish -c 'agy-default auto'`.
 
 | Launcher | T3 instance ID | T3 display name | Personal Google Account |
 | --- | --- | --- | --- |
 | `agy1` | `antigravity` | Antigravity 1 | `jasonkuhrt@me.com` |
 | `agy2` | `antigravity2` | Antigravity 2 | `antigravity2@kuhrt.me` |
+| `agy3` | `antigravity3` | Antigravity 3 | `antigravity3@kuhrt.me` |
 
-Use Homebrew's `antigravity-cli` at **1.5.22 or newer**. Run `brew upgrade --cask antigravity-cli` if upgrading an existing installation. `just up` deploys the fish functions and the shims for `agy`, `agy1` and `agy2`. `~/.local/shims` comes before Homebrew on PATH in fish and zsh. `just agy-account-check` exercises the launchers against a fake binary in a disposable home.
+Use Homebrew's `antigravity-cli` at **1.5.22 or newer**. Run `brew upgrade --cask antigravity-cli` if upgrading an existing installation. `just up` deploys the fish functions and the shims for `agy`, `agy1`, `agy2` and `agy3`. `~/.local/shims` comes before Homebrew on PATH in fish and zsh. `just agy-account-check` exercises the launchers against a fake binary in a disposable home.
 
 ## One file login per account for CLI and T3
 
@@ -18,7 +19,7 @@ Each CLI account gets `HOME=~/.agy-N` and `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. 
   -> ~/.t3/userdata/providers/antigravity/<sha256(instance ID)>/antigravity-acp
 ```
 
-The hash is lowercase SHA-256 of the instance ID bytes, without a newline. For `antigravity` it is `ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32`; for `antigravity2` it is `8d5e93f3d782c7f8eb3441043b8610de34a13d6d25dcbf9d9ec6f713b9ad3742`. Both programs resolve their `antigravity-oauth-token` to that directory. Runtime files under the application-data directory are also shared within the account. If the CLI directory already exists independently, the launcher fails with both paths so its contents can be inspected before moving anything. A symlink at the token file itself can be replaced by a rename. Linking its parent directory preserves the shared path across a rename.
+The hash is lowercase SHA-256 of the instance ID bytes, without a newline. For `antigravity` it is `ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32`; for `antigravity2` it is `8d5e93f3d782c7f8eb3441043b8610de34a13d6d25dcbf9d9ec6f713b9ad3742`; for `antigravity3` it is `2b1d6246d63bd2bf36f86ee425a88aa742e67fad2374896a2ac89327ec63747c`. Both programs resolve their `antigravity-oauth-token` to that directory. Runtime files under the application-data directory are also shared within the account. If the CLI directory already exists independently, the launcher fails with both paths so its contents can be inspected before moving anything. A symlink at the token file itself can be replaced by a rename. Linking its parent directory preserves the shared path across a rename.
 
 ### Connect T3
 
@@ -42,19 +43,27 @@ In T3 Settings → Providers, use personal Google sign-in, set the environment o
       "environment": [
         { "name": "AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "value": "1", "sensitive": false }
       ]
+    },
+    "antigravity3": {
+      "driver": "antigravity",
+      "displayName": "Antigravity 3",
+      "enabled": true,
+      "environment": [
+        { "name": "AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "value": "1", "sensitive": false }
+      ]
     }
   }
 }
 ```
 
-Check that each instance has an `antigravity-oauth-token` file in its expected directory and that `agy1 usage --json` and `agy2 usage --json` return quota. Inspect quota fields and file metadata only. After the first real OAuth refresh, confirm that the shared file still resolves to the same directory from both paths and that both clients can obtain quota with the renewed login. The source for T3's hash is `resolveAntigravityInstanceDirectories`. Its environment schema is `ProviderInstanceConfig`. [T3 auth support](https://github.com/pingdotgg/t3code/blob/v0.1.13/apps/server/src/provider/antigravityAuthSupport.ts), [T3 instance schema](https://github.com/pingdotgg/t3code/blob/v0.1.13/packages/contracts/src/providerInstance.ts).
+Check that each instance has an `antigravity-oauth-token` file in its expected directory and that `agy1 usage --json`, `agy2 usage --json` and `agy3 usage --json` return quota. Inspect quota fields and file metadata only. After the first real OAuth refresh, confirm that the shared file still resolves to the same directory from both paths and that both clients can obtain quota with the renewed login. The source for T3's hash is `resolveAntigravityInstanceDirectories`. Its environment schema is `ProviderInstanceConfig`. [T3 auth support](https://github.com/pingdotgg/t3code/blob/v0.1.13/apps/server/src/provider/antigravityAuthSupport.ts), [T3 instance schema](https://github.com/pingdotgg/t3code/blob/v0.1.13/packages/contracts/src/providerInstance.ts).
 
-### Add account 3
+### Add account 4
 
-1. In the MeOS mail stack at `~/meos/.machinery/code/infra/alchemy.run.ts`, add `Migadu.Alias('Antigravity3Alias', { domain: domain.name, localPart: 'antigravity3', destinations: [mailbox.address] })` alongside `Antigravity2Alias`. From the MeOS code workspace, plan and deploy `@meos/infra` using its `plan` and `deploy` scripts. Verify that mail to `antigravity3@kuhrt.me` reaches the mailbox.
-2. Register a personal Google Account with `antigravity3@kuhrt.me` and complete Google's verification and subscription setup for that account.
-3. Add T3 instance ID `antigravity3`, display name **Antigravity 3**, using the same driver and environment as account 2. Sign in to it as `antigravity3@kuhrt.me`.
-4. Run `agy-account 3 usage --json` in fish. Once that account has a file login, plain `agy` includes it in auto mode. Set `agy-default 3` to pin it. For a dedicated `agy3` command in both shell types, add the matching fish function and shim using `agy2` as the template, then check and deploy the dotfiles.
+1. In the MeOS mail stack at `~/meos/.machinery/code/infra/alchemy.run.ts`, add `Migadu.Alias('Antigravity4Alias', { domain: domain.name, localPart: 'antigravity4', destinations: [mailbox.address] })` alongside `Antigravity3Alias`. From the MeOS code workspace, plan and deploy `@meos/infra` using its `plan` and `deploy` scripts. Verify that mail to `antigravity4@kuhrt.me` reaches the mailbox.
+2. Register a personal Google Account with `antigravity4@kuhrt.me` and complete Google's verification and subscription setup for that account.
+3. Add T3 instance ID `antigravity4`, display name **Antigravity 4**, using the same driver and environment as account 3. Sign in to it as `antigravity4@kuhrt.me`.
+4. Run `agy-account 4 usage --json` in fish. Once that account has a file login, plain `agy` includes it in auto mode. Set `agy-default 4` to pin it. For a dedicated `agy4` command in both shell types, add the matching fish function and shim using `agy3` as the template, add the instance's hash to `t3_hash` in the `agy-account-check` recipe, then run `just agy-account-check`. The fish functions and shims directories are linked into the home folder whole, so a new file there is live at once.
 
 ## Automatic account choice
 

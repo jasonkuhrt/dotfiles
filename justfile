@@ -728,10 +728,10 @@ agy-account-check:
     functions="$PWD/home/.config/fish/functions"
     shims="$PWD/home/.local/shims"
     fake_agy="$PWD/scripts/tests/fake-agy.sh"
-    for function in "$functions"/agy{,-account,-default,1,2}.fish; do
+    for function in "$functions"/agy*.fish; do
         fish -n "$function"
     done
-    for shim in "$shims"/agy{,1,2} "$fake_agy"; do
+    for shim in "$shims"/agy* "$fake_agy"; do
         sh -n "$shim"
     done
 
@@ -758,17 +758,34 @@ agy-account-check:
         [ "$got" = "$want" ] || fail "$label: got $got, want $want"
     }
 
+    # T3 instance N's profile hash: SHA-256 of `antigravity` (account 1) or `antigravityN`.
+    t3_hash=(
+        [1]=ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32
+        [2]=8d5e93f3d782c7f8eb3441043b8610de34a13d6d25dcbf9d9ec6f713b9ad3742
+        [3]=2b1d6246d63bd2bf36f86ee425a88aa742e67fad2374896a2ac89327ec63747c
+    )
+    accounts="${!t3_hash[*]}"
+    found="$(cd "$shims" && printf '%s\n' agy[1-9] | sed 's/^agy//' | paste -sd ' ' -)"
+    [ "$found" = "$accounts" ] || fail "shims for accounts $found, hashes for $accounts"
+    found="$(cd "$functions" && printf '%s\n' agy[1-9].fish | sed 's/^agy//; s/[.]fish$//' | paste -sd ' ' -)"
+    [ "$found" = "$accounts" ] || fail "fish functions for accounts $found, hashes for $accounts"
+
     one="$HOME/.agy-1"
     two="$HOME/.agy-2"
     t3="$HOME/.t3/userdata/providers/antigravity"
-    t3_one="$t3/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp"
-    t3_two="$t3/8d5e93f3d782c7f8eb3441043b8610de34a13d6d25dcbf9d9ec6f713b9ad3742/antigravity-acp"
+    t3_one="$t3/${t3_hash[1]}/antigravity-acp"
+    t3_two="$t3/${t3_hash[2]}/antigravity-acp"
 
     expect_where 'default account' "$one|1|" fish -c 'agy where'
-    expect_where 'pinned fish account 1' "$one|1|" fish -c 'agy1 where'
-    expect_where 'pinned fish account 2' "$two|1|" fish -c 'agy2 where'
-    expect_where 'pinned sh account 1' "$one|1|" sh -c 'agy1 where'
-    expect_where 'pinned sh account 2' "$two|1|" sh -c 'agy2 where'
+    for n in $accounts; do
+        expect_where "pinned fish account $n" "$HOME/.agy-$n|1|" fish -c "agy$n where"
+        expect_where "pinned sh account $n" "$HOME/.agy-$n|1|" sh -c "agy$n where"
+        gemini="$HOME/.agy-$n/.gemini"
+        [ "$(readlink "$gemini/AGENTS.md")" = "$HOME/.gemini/AGENTS.md" ] || fail "account $n lacks shared rules"
+        [ "$(readlink "$gemini/config/skills")" = "$HOME/.gemini/config/skills" ] || fail "account $n lacks shared skills"
+        [ "$(readlink "$gemini/antigravity-cli")" = "$t3/${t3_hash[$n]}/antigravity-acp" ] ||
+            fail "account $n points at the wrong T3 instance"
+    done
     expect_where 'nested shim uses the original account root' "$two|1|" \
         env -u XDG_CONFIG_HOME HOME="$one" AGY_ACCOUNT_HOME="$HOME" agy2 where
 
@@ -779,10 +796,6 @@ agy-account-check:
     sh -c 'agy2 exit 7' || status=$?
     [ "$status" = 7 ] || fail 'shim changed exit status'
 
-    [ "$(readlink "$one/.gemini/AGENTS.md")" = "$HOME/.gemini/AGENTS.md" ] || fail 'account 1 lacks shared rules'
-    [ "$(readlink "$two/.gemini/config/skills")" = "$HOME/.gemini/config/skills" ] || fail 'account 2 lacks shared skills'
-    [ "$(readlink "$one/.gemini/antigravity-cli")" = "$t3_one" ] || fail 'account 1 points at the wrong T3 instance'
-    [ "$(readlink "$two/.gemini/antigravity-cli")" = "$t3_two" ] || fail 'account 2 points at the wrong T3 instance'
     printf 'fixture before replacement\n' > "$t3_one/antigravity-oauth-token"
     printf 'fixture after replacement\n' > "$one/.gemini/antigravity-cli/token.new"
     mv "$one/.gemini/antigravity-cli/token.new" "$one/.gemini/antigravity-cli/antigravity-oauth-token"
@@ -842,8 +855,8 @@ agy-account-check:
     rm "$t3_one/antigravity-oauth-token"
     expect_where 'only account 2 signed in, usage unavailable' "$two|1|" agy where
 
-    mkdir -p "$HOME/.agy-3/.gemini/antigravity-cli"
-    if fish -c 'agy-account 3 where' >/dev/null 2>&1; then
+    mkdir -p "$HOME/.agy-9/.gemini/antigravity-cli"
+    if fish -c 'agy-account 9 where' >/dev/null 2>&1; then
         fail 'launcher accepted a pre-existing unshared app-data directory'
     fi
 

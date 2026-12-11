@@ -542,3 +542,43 @@ delegated child thread from its existing `t3-thread://` link.
   and `apps/web/src/threadRoutes.ts:32-60`, verified 2026-12-03.
 - Instruction review: `gpt-6.2-sol` at `xhigh` (Pass with edits),
   2026-12-03.
+
+## Decision 20: Split Persistent Design Partner from Fresh Peer Review
+
+**Context**
+
+Heartbeat's `peer-review` skill instructed T3 Code leads to start a fresh
+`delegate_task` for every later round or re-check, conflicting with the global
+rule to keep a Fable advisor resumable across architecture iterations. On
+2026-12-11 (PR #6745), spawning seven fresh Fable threads forced each new run to
+rediscover the branch from scratch while the one resumed Fable design-partner
+thread (`t3_thread_send`) delivered sharper iterative feedback at lower quota
+spend.
+
+**Decision**
+
+Split the workflow into two explicit modes in `home/.agents/AGENTS.md` (and
+Heartbeat's `.claude/skills/peer-review/SKILL.md`):
+
+- **Design partner (persistent):** one read-only side thread kept for a feature
+  or design's life and resumed via `t3_thread_send` for ongoing check-ins, spot
+  checks, and design iteration.
+- **Peer review (fresh):** a fresh `delegate_task` when unbiased cold eyes are
+  intentionally wanted for a formal gate, sign-off, or independent re-check.
+
+**Value and cost**
+
+Iterative architecture check-ins retain warm context and prompt cache instead of
+re-reading the codebase each round, while formal gate reviews keep an explicit
+fresh-eyes option. Authors and leads must choose the mode intentionally rather
+than following a single automatic path.
+
+**Revisit**
+
+Revisit if T3 Code adds native review-mode presets or if resumed design-partner
+threads show measurable context-drift regressions on long-running features.
+
+**Sources**
+
+- Jason's ruling of 2026-12-11 on PR #6745 distinguishing a long-running design
+  partner (`t3_thread_send`) from a fresh gate review.

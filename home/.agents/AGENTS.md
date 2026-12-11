@@ -389,9 +389,11 @@ Credentials live only in 1Password: MeOS is my default vault; Roman Shared holds
 - Choose the Claude account from current availability at launch. In T3 Code, search `orchestrator_capabilities` for the exact model ID and pass the ID of an enabled provider instance that can start the run. For a CLI launch, start with the local `claude` selector. If that account cannot run the requested model, check the other configured CLI accounts and use one that can.
   - Bad: a Fable launch stops because `claude3` is disabled even though `claude1` can run the requested version.
   - Good: the agent checks the catalog and launches the requested version on `claude1`.
-- Keep a Fable feedback session resumable for the life of its assignment. Resume it for follow-up rounds. When a handoff is necessary, use a supported route that carries its working context forward.
-  - Bad: start a fresh Fable session for each round of the same architecture discussion, making it rediscover the relevant code and prior decisions.
-  - Good: keep one Fable advisor for the design and send each follow-up to that session with what changed.
+- Distinguish a persistent **Design partner** from a fresh **Peer review** — make the choice intentionally rather than defaulting to fresh review tasks for iterative design check-ins (Decision 20 in `DECISIONS.md`):
+  - **Design partner (persistent):** One read-only senior architectural advisor kept on the side for the life of a feature or design, resumed via `t3_thread_send` (or the host's resume route) so working context and prompt cache carry forward across check-ins, spot checks, and design iteration.
+  - **Peer review (fresh):** A fresh independent review task (`delegate_task` in T3 Code) when you intentionally need unbiased cold eyes for a formal gate, sign-off, or independent re-check.
+  - Bad: start a fresh Fable session for each round of the same architecture discussion, making it rediscover the relevant code and prior decisions and spending redundant quota.
+  - Good: keep one Fable design partner thread for ongoing check-ins with what changed (`t3_thread_send`), and spawn a fresh peer review only when an unbiased gate or sign-off is needed.
 - A Codex run an agent launches uses full access, reviews and opinions included. Select full access explicitly when the launch route allows it, since a project's own Codex config can override `~/.codex/config.toml`; otherwise check the inherited or host-selected policy. Report any restriction the parent or host enforces, and never describe a restricted run as having full access. A reviewer's brief still tells it to change no file but its report. `use-workers` has the launch and the check for changes afterwards.
   - Bad: a review launched with `codex exec --sandbox read-only`.
   - Good: the same review launched with `--sandbox danger-full-access`, its session record showing that sandbox, and its directory compared before and after.

@@ -580,6 +580,9 @@ than following a single automatic path.
 
 Revisit if T3 Code adds native review-mode presets or if resumed design-partner
 threads show measurable context-drift regressions on long-running features.
+When the installed T3 Code stops injecting that instruction, remove the
+sentence that scopes it from `home/.agents/AGENTS.md` and Heartbeat's
+`peer-review` skill.
 
 **Sources**
 

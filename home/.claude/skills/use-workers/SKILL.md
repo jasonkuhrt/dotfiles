@@ -58,7 +58,7 @@ launch and reconciliation.
 | OpenAI worker | Fully briefed work, bulk reads, mechanical edits and reviews | OpenAI quota; fresh context and result checking | Configured model and effort |
 | Opus   | Chat context, taste and design; lead, inheriting fork or subagent | Claude quota; an inheriting fork can reuse context               | Lead or Claude session/Agent tool, using the available Opus model |
 | Astra  | Reasoning worker or reviewer only when Jason names Astra for the work (Workflow Rules) | OpenAI quota; fresh context and result checking | `gpt-6-astra` |
-| Fable  | Claude worker or reviewer only when Jason names Fable for the work or his project roster's role gives it (Workflow Rules) | Claude quota; app or CLI session | Use `claude3` (`providerInstanceId: "claude3"` in T3 Code; CLI `claude3`) with the requested model id. From Codex, use `fable-review` for a review. |
+| Fable  | Claude worker or reviewer only when Jason names Fable for the work or his project roster's role gives it (Workflow Rules) | Claude quota; app or CLI session | Use an enabled Claude route offering the requested model id (Workflow Rules). From Codex, use `fable-review` for a review. |
 
 How it launches depends on where the lead runs; see
 [Where you run](#where-you-run). `gate-peer-review` owns whether existing
@@ -245,10 +245,7 @@ over the generic Claude worker routes here.
     < /dev/null > <scratch>/sonnet-<slug>.json 2> <scratch>/sonnet-<slug>.log
   ```
 
-  Call it by its plain name, `claude`, so whatever the user's machine puts on
-  that name applies, such as a launcher that picks which account runs it.
-  Fable is the exception: launch Fable through `claude3` (`~/.agents/AGENTS.md`,
-  Workflow Rules).
+  Follow the global Workflow Rules for Claude account selection.
 
   The JSON's `result` is its final message and `is_error` says whether it
   failed; a usage limit shows there as an error result. Correct it with the

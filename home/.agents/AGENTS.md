@@ -3,7 +3,6 @@
 Claude Code (`~/.claude/CLAUDE.md`), Codex (`~/.codex/AGENTS.md`), Amp (`~/.config/amp/AGENTS.md`) and Antigravity (`~/.gemini/AGENTS.md`, subject to Antigravity's 24 KB per-file cap and rules budget) all link to this file at `~/.agents/AGENTS.md`. Edit it in dotfiles at `home/.agents/AGENTS.md`.
 
 Before archiving a T3 Code review or design-feedback thread, read the T3 Code section in `~/.agents/AGENTS.md`.
-Always launch Fable on `claude3` (T3 Code `providerInstanceId: "claude3"`; CLI `claude3`). See Workflow Rules in `~/.agents/AGENTS.md`.
 
 ## Communication
 
@@ -384,9 +383,12 @@ Credentials live only in 1Password: MeOS is my default vault; Roman Shared holds
 - No agent run uses GPT-6.1 or runs GPT-6.2 at `max`. This holds for defaults, overrides, subagents and fallbacks.
   - Bad: run a GPT-6.1 fallback or carry `max` into a GPT-6.2 launch.
   - Good: select the OpenAI worker's configured model and effort.
-- Launch Fable or Astra only when Jason names that model for that piece of work in his own message, or when his roster for the project gives that work's role the model (Heartbeat: `Design Reviewer`). This applies to every other default, worker, reviewer, panel, inherited model, quota substitution and fallback. A session Jason started on either model can do its own work. Every Fable launch runs on `claude3` (T3 Code `providerInstanceId: "claude3"`; CLI `claude3`, never `claude2`, `claude1`, or plain `claude`).
-  - Bad: a Fable author starts another Fable run to review instructions when the OpenAI reviewer is out of quota, or launches a Fable reviewer on `claude2` or plain `claude`.
-  - Good: the author picks an eligible independent reviewer, and any authorized Fable launch pins `claude3` (`providerInstanceId: "claude3"` in T3 Code; `claude3` on CLI). A design panel uses Astra when Jason names it for that design.
+- Launch Fable or Astra only when Jason names that model for that piece of work in his own message, or when his roster for the project gives that work's role the model (Heartbeat: `Design Reviewer`). This applies to every other default, worker, reviewer, panel, inherited model, quota substitution and fallback. A session Jason started on either model can do its own work.
+  - Bad: a Fable author starts another Fable run to review instructions when the OpenAI reviewer is out of quota.
+  - Good: the author picks an eligible independent reviewer. A design panel uses Astra when Jason names it for that design.
+- Choose the Claude account from current availability at launch. In T3 Code, search `orchestrator_capabilities` for the exact model ID and pass the ID of an enabled provider instance that can start the run. For a CLI launch, start with the local `claude` selector. If that account cannot run the requested model, check the other configured CLI accounts and use one that can.
+  - Bad: a Fable launch stops because `claude3` is disabled even though `claude1` can run the requested version.
+  - Good: the agent checks the catalog and launches the requested version on `claude1`.
 - Keep a Fable feedback session resumable for the life of its assignment. Resume it for follow-up rounds. When a handoff is necessary, use a supported route that carries its working context forward.
   - Bad: start a fresh Fable session for each round of the same architecture discussion, making it rediscover the relevant code and prior decisions.
   - Good: keep one Fable advisor for the design and send each follow-up to that session with what changed.

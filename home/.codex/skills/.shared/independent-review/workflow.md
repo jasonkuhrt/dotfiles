@@ -56,9 +56,9 @@ to simulate an app API, or describe a CLI transcript as an app-hosted run.
 - Use the selected model exactly. Inspect the chosen host's current schema or
   CLI help and its session metadata
   when availability is uncertain. Codex's model list does not establish
-  Claude model availability. Never silently switch models or add a fallback.
-  If the requested model is
-  unavailable, report that fact instead of substituting another model.
+  Claude model availability. Follow the global Workflow Rules for account
+  selection before reporting the requested model unavailable. Use the selected
+  model exactly.
 - The independent reviewer is read-only except for its output artifacts. Its
   permissions are separate from the coordinator's receipt policy. Pass through
   any explicitly granted reviewer check permissions; otherwise prohibit tests,
@@ -96,10 +96,8 @@ review instruction pointing to the filled brief. Verify the returned model
 and that review work has begun. Use that session for questions and follow-up.
 
 For a CLI run, follow `use-workers`'s "Launching from a Codex lead on a Mac"
-section, using the exact selected model in place of its example alias. Call
-the account launcher the invoking skill or global Workflow Rules name
-(`claude3` for Fable); otherwise call plain `claude` so the user's account
-selector applies. Keep session
+section, using the exact selected model in place of its example alias. Follow
+the global Workflow Rules for Claude account selection. Keep session
 persistence enabled, record the session ID, and capture structured output
 with the actual response model. Feed a prepared prompt through stdin or
 terminate variadic options before a positional prompt so the CLI receives it.

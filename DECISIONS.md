@@ -547,28 +547,31 @@ delegated child thread from its existing `t3-thread://` link.
 
 **Context**
 
-Heartbeat's `peer-review` skill instructed T3 Code leads to start a fresh
-`delegate_task` for every later round or re-check, conflicting with the global
-rule to keep a Fable advisor resumable across architecture iterations. On
-2026-12-11 (PR #6745), spawning seven fresh Fable threads forced each new run to
-rediscover the branch from scratch while the one resumed Fable design-partner
-thread (`t3_thread_send`) delivered sharper iterative feedback at lower quota
-spend.
+T3 Code's injected orchestration instructions state that "Every new delegate
+review or re-check is a new `delegate_task` (brief, findings, objections),
+never a `t3_thread_send`," and Heartbeat's `peer-review` skill echoed that
+blanket rule. On 2026-12-11 (PR #6745), spawning seven fresh `delegate_task`
+Fable threads forced each new run to rediscover the branch from scratch while
+the one resumed Fable design-partner thread (`t3_thread_send`) delivered
+sharper iterative feedback at lower quota spend.
 
 **Decision**
 
-Split the workflow into two explicit modes in `home/.agents/AGENTS.md` (and
-Heartbeat's `.claude/skills/peer-review/SKILL.md`):
+Scope T3 Code's fresh-`delegate_task` instruction strictly to rounds that need
+cold eyes, and split the workflow into two explicit modes in
+`home/.agents/AGENTS.md` (and Heartbeat's `.claude/skills/peer-review/SKILL.md`):
 
 - **Design partner (persistent):** one read-only side thread kept for a feature
   or design's life and resumed via `t3_thread_send` for ongoing check-ins, spot
   checks, and design iteration.
-- **Peer review (fresh):** a fresh `delegate_task` when unbiased cold eyes are
-  intentionally wanted for a formal gate, sign-off, or independent re-check.
+- **Peer review (fresh):** a new `delegate_task` when unbiased cold eyes are
+  intentionally wanted for a formal gate, sign-off, or independent second
+  reading. A later round that needs that reviewer's own reading carried forward
+  (such as checking answers to its findings) resumes its thread.
 
 **Value and cost**
 
-Iterative architecture check-ins retain warm context and prompt cache instead of
+Iterative architecture check-ins carry forward working context instead of
 re-reading the codebase each round, while formal gate reviews keep an explicit
 fresh-eyes option. Authors and leads must choose the mode intentionally rather
 than following a single automatic path.
@@ -582,3 +585,5 @@ threads show measurable context-drift regressions on long-running features.
 
 - Jason's ruling of 2026-12-11 on PR #6745 distinguishing a long-running design
   partner (`t3_thread_send`) from a fresh gate review.
+- Instruction review: `claude-fable-5-2` at `xhigh` (Pass with edits on
+  Heartbeat PR #6879 + dotfiles companion `550215b9`), 2026-12-11.

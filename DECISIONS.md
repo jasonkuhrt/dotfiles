@@ -505,6 +505,8 @@ the app's default if agents act on attached threads without authority.
 
 ## Decision 19: Keep Linked T3 Code Review and Design-Feedback Threads Unarchived
 
+Retired on 2026-12-13. Jason now relies on the ongoing design-partner conversation (Decision 20). Keeping finished reviews available through old links no longer justifies retaining them in active history. T3 Code (Beta) 0.1.15 still treats archived, unlisted threads as missing.
+
 **Context**
 
 In T3 Code 0.1.13, `t3_thread_organize(action: 'archive')` hides a

@@ -441,11 +441,11 @@ git-maintenance-check:
 git-dx-check: fish-check git-learn-check git-guardrail-check git-maintenance-check
     @true
 
-codex2-check:
+codex-cmux-check:
     #!/usr/bin/env bash
     set -euo pipefail
 
-    wrapper="$PWD/home/.local/bin/codex2"
+    wrapper="$PWD/home/.local/bin/codex-cmux"
     syncer="$PWD/home/.local/libexec/codex/codex-tab-sync"
     fake_codex="$PWD/scripts/tests/fake-codex.sh"
 
@@ -532,7 +532,7 @@ codex2-check:
     wait_for_log 'rename-tab --workspace workspace:1 --surface surface:7 --title Existing topic'
     wait_for_log 'rename-tab --workspace workspace:1 --surface surface:7 --title Resume renamed'
 
-    printf 'PASS: codex2-check\n'
+    printf 'PASS: codex-cmux-check\n'
 
 # Verify the Claude account launchers against a fake claude in a temporary HOME.
 claude-account-check:
@@ -861,6 +861,129 @@ agy-account-check:
     fi
 
     printf 'PASS: agy-account-check\n'
+
+# Exercise Codex shadow-home sync, quota routing, and explicit CODEX_HOME pass-through.
+codex-account-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    functions="$PWD/home/.config/fish/functions"
+    shims="$PWD/home/.local/shims"
+    helper="$PWD/home/.local/libexec/codex/codex-account-helper"
+    fake_codex="$PWD/scripts/tests/fake-codex-account.sh"
+
+    for function in "$functions"/codex*.fish; do
+        fish -n "$function"
+    done
+    for shim in "$shims"/codex "$shims"/codex[1-9] "$fake_codex"; do
+        sh -n "$shim"
+    done
+    python3 -m py_compile "$helper"
+
+    tmpdir="$(mktemp -d)"
+    trap 'rm -rf "$tmpdir"' EXIT
+    unset CODEX_HOME CODEX_ACCOUNT_HOME CODEX_ACCOUNT_BIN CODEX_ACCOUNT_HELPER \
+        CODEX_ACCOUNT_USAGE_SOURCE CODEX_ACCOUNT_NOW
+    export HOME="$tmpdir/home"
+    export XDG_CONFIG_HOME="$HOME/.config"
+    export CODEX_ACCOUNT_BIN="$fake_codex"
+    export CODEX_ACCOUNT_HELPER="$helper"
+    export CODEX_ACCOUNT_USAGE_SOURCE=fixture
+    export CODEX_ACCOUNT_NOW=1700000000
+    export PATH="$shims:$PATH"
+    mkdir -p "$XDG_CONFIG_HOME/fish" "$HOME/.codex/skills"
+    ln -s "$functions" "$XDG_CONFIG_HOME/fish/functions"
+    printf 'model = "gpt-6.3-astra"\n' > "$HOME/.codex/config.toml"
+    printf '{"tokens":{}}\n' > "$HOME/.codex/auth.json"
+    printf 'cache\n' > "$HOME/.codex/models_cache.json"
+    printf 'extra\n' > "$HOME/.codex/models_cache.custom.json"
+    mkdir -p "$HOME/.codex/log" "$HOME/.codex/memories" "$HOME/.codex/tmp" "$HOME/.codex/.tmp"
+    touch "$HOME/.codex/.DS_Store" "$HOME/.codex/AGENTS.md" "$HOME/.codex/auth.lock"
+
+    fail() {
+        printf 'FAIL: codex-account-check: %s\n' "$1" >&2
+        exit 1
+    }
+    expect_where() {
+        local label="$1" want="$2" got
+        shift 2
+        got="$("$@")" || fail "$label exited with $?"
+        [ "$got" = "$want" ] || fail "$label: got $got, want $want"
+    }
+
+    one="$HOME/.codex-1"
+    two="$HOME/.codex-2"
+
+    expect_where 'default account' "$one" fish -c 'codex where'
+    for n in 1 2; do
+        expect_where "pinned fish account $n" "$HOME/.codex-$n" fish -c "codex$n where"
+        expect_where "pinned sh account $n" "$HOME/.codex-$n" sh -c "codex$n where"
+        shadow="$HOME/.codex-$n"
+        [ "$(readlink "$shadow/config.toml")" = "$HOME/.codex/config.toml" ] || fail "account $n lacks shared config.toml"
+        [ "$(readlink "$shadow/AGENTS.md")" = "$HOME/.codex/AGENTS.md" ] || fail "account $n lacks shared AGENTS.md"
+        [ "$(readlink "$shadow/skills")" = "$HOME/.codex/skills" ] || fail "account $n lacks shared skills"
+        [ "$(readlink "$shadow/.tmp")" = "$HOME/.codex/.tmp" ] || fail "account $n lacks shared .tmp"
+        for private in auth.json auth.lock models_cache.json models_cache.custom.json log memories tmp .DS_Store; do
+            [ ! -L "$shadow/$private" ] || fail "account $n symlinked private/ignored $private"
+        done
+    done
+
+    fish -c 'codex-default 2'
+    expect_where 'default persisted across shells' "$two" sh -c 'codex where'
+    [ "$(sh -c 'codex2 args "$@"' -- 'one two' '--three')" = $'<one two>\n<--three>' ] || fail 'shim changed arguments'
+    status=0
+    sh -c 'codex2 exit 7' || status=$?
+    [ "$status" = 7 ] || fail 'shim changed exit status'
+
+    # Explicit CODEX_HOME (T3 Code shadowHomePath, CodexBar) bypasses account selection.
+    expect_where 'explicit CODEX_HOME passes through shim' "$tmpdir/custom" \
+        env CODEX_HOME="$tmpdir/custom" sh -c 'codex where'
+    expect_where 'explicit CODEX_HOME passes through fish' "$tmpdir/custom" \
+        env CODEX_HOME="$tmpdir/custom" fish -c 'codex where'
+    [ ! -e "$tmpdir/custom" ] || fail 'pass-through created custom CODEX_HOME'
+
+    # Private auth.json symlink is rejected, matching T3 Code.
+    mkdir -p "$HOME/.codex-9"
+    ln -s "$HOME/.codex/auth.json" "$HOME/.codex-9/auth.json"
+    if fish -c 'codex-account 9 where' >/dev/null 2>&1; then
+        fail 'launcher accepted symlinked auth.json'
+    fi
+    rm -rf "$HOME/.codex-9"
+
+    # Non-symlink conflict on a shared entry is rejected, matching T3 Code.
+    mkdir -p "$HOME/.codex-8"
+    printf 'conflict\n' > "$HOME/.codex-8/config.toml"
+    if fish -c 'codex-account 8 where' >/dev/null 2>&1; then
+        fail 'launcher accepted conflicting non-symlink config.toml'
+    fi
+    rm -rf "$HOME/.codex-8"
+
+    # Auto selection: use it or lose it (soonest weekly reset with quota left).
+    printf '{"tokens":{"access_token":"a","account_id":"1"}}\n' > "$one/auth.json"
+    printf '{"tokens":{"access_token":"b","account_id":"2"}}\n' > "$two/auth.json"
+    usage() {
+        printf '{"rate_limit":{"allowed":%s,"limit_reached":%s,"primary_window":{"used_percent":%s,"limit_window_seconds":604800,"reset_at":%s},"secondary_window":null}}\n' \
+            "$1" "$2" "$3" "$4"
+    }
+    fish -c 'codex-default auto'
+    usage false true 100 1700100000 > "$one/usage.json"
+    usage true false 0 1700200000 > "$two/usage.json"
+    expect_where 'skips exhausted account 1 for account 2' "$two" sh -c 'codex where'
+
+    usage true false 40 1700100000 > "$one/usage.json"
+    usage true false 10 1700200000 > "$two/usage.json"
+    expect_where 'picks soonest weekly reset among eligible' "$one" sh -c 'codex where'
+
+    usage false true 100 1700200000 > "$one/usage.json"
+    usage false true 100 1700100000 > "$two/usage.json"
+    expect_where 'picks soonest reset when all exhausted' "$two" sh -c 'codex where'
+
+    printf '{invalid\n' > "$one/usage.json"
+    rm "$one/auth.json"
+    printf '{invalid\n' > "$two/usage.json"
+    expect_where 'falls back to first signed-in account when usage unavailable' "$two" sh -c 'codex where'
+
+    printf 'PASS: codex-account-check\n'
 
 file-ops-test:
     #!/usr/bin/env bash

@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Shadow-home sync and quota auto-selection for multi-account Codex launchers.
+
+Mirrors T3 Code's Codex authOverlay (`shadowHomePath`) layout so CLI launchers
+(`codex`, `codex1`, `codex2`) and T3 Code share `~/.codex` config, sessions,
+skills, plugins, and SQLite state while keeping each account's `auth.json`
+strictly private in `~/.codex-N`.
+"""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+import time
+import urllib.error
+import urllib.request
+
+REQUIRED_SHARED_DIRS = (
+    "sessions",
+    "archived_sessions",
+    "sqlite",
+    "shell_snapshots",
+    "worktrees",
+    "skills",
+    "plugins",
+    "cache",
+    "logs",
+    "mcp-oauth-locks",
+    "thread-writer-locks",
+)
+PRIVATE_NAMES = frozenset({"auth.json", "auth.lock", "models_cache.json"})
+PRIVATE_MODELS_CACHE_RE = re.compile(r"^models_cache\.[^.]+\.json$")
+IGNORED_NAMES = frozenset({"log", "memories", "tmp", ".DS_Store"})
+REPLACEABLE_LOCK_ENTRIES = frozenset(
+    {"mcp-oauth-locks", "thread-writer-locks", ".sqlite-maintenance.lock"}
+)
+USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"
+
+
+def is_private_entry(name: str) -> bool:
+    return name in PRIVATE_NAMES or bool(PRIVATE_MODELS_CACHE_RE.match(name))
+
+
+def prepare_shadow_home(shared_dir: Path, shadow_dir: Path) -> int:
+    shared = Path(os.path.abspath(shared_dir))
+    shadow = Path(os.path.abspath(shadow_dir))
+    if shared == shadow:
+        print(
+            f"codex-account: shadow home '{shadow}' must differ from shared home '{shared}'",
+            file=sys.stderr,
+        )
+        return 1
+
+    shared.mkdir(parents=True, exist_ok=True)
+    shadow.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for subdir in REQUIRED_SHARED_DIRS:
+        (shared / subdir).mkdir(parents=True, exist_ok=True)
+
+    auth_path = shadow / "auth.json"
+    if auth_path.is_symlink():
+        print(
+            f"codex-account: private entry 'auth.json' at '{auth_path}' must be a real file, not a symlink",
+            file=sys.stderr,
+        )
+        return 1
+
+    for entry in shadow.iterdir():
+        if entry.name != "auth.json" and is_private_entry(entry.name) and entry.is_symlink():
+            entry.unlink()
+
+    desired = set(REQUIRED_SHARED_DIRS)
+    for entry in shared.iterdir():
+        if not is_private_entry(entry.name) and entry.name not in IGNORED_NAMES:
+            desired.add(entry.name)
+
+    for name in sorted(desired):
+        src = shared / name
+        dst = shadow / name
+        if dst.is_symlink():
+            resolved = Path(os.path.normpath(os.path.join(dst.parent, os.readlink(dst))))
+            if resolved != src:
+                dst.unlink()
+                os.symlink(src, dst)
+            continue
+
+        if dst.exists():
+            if name in REPLACEABLE_LOCK_ENTRIES:
+                if name == "thread-writer-locks" and dst.is_dir():
+                    active_locks = [
+                        p.name
+                        for p in dst.iterdir()
+                        if p.name.endswith(".lock") and p.name != ".coordination.lock"
+                    ]
+                    if active_locks:
+                        continue
+                if dst.is_dir():
+                    shutil.rmtree(dst)
+                else:
+                    dst.unlink()
+                os.symlink(src, dst)
+                continue
+            print(
+                f"codex-account: cannot link '{dst}' to '{src}' because it exists and is not a symlink",
+                file=sys.stderr,
+            )
+            return 1
+
+        os.symlink(src, dst)
+
+    return 0
+
+
+def format_countdown(reset_at: int | None, now: float) -> str:
+    if not reset_at or reset_at <= 0:
+        return ""
+    remaining = max(0, int(reset_at - now))
+    days, rem = divmod(remaining, 86400)
+    hours, rem = divmod(rem, 3600)
+    mins = rem // 60
+    if days > 0:
+        return f"{days}d {hours}h"
+    if hours > 0:
+        return f"{hours}h {mins}m"
+    return f"{mins}m"
+
+
+def fetch_usage_for_account(account: int, shadow_dir: Path) -> dict | None:
+    auth_file = shadow_dir / "auth.json"
+    if not auth_file.is_file() or auth_file.is_symlink() or auth_file.stat().st_size == 0:
+        return None
+
+    source = os.environ.get("CODEX_ACCOUNT_USAGE_SOURCE", "live")
+    payload = None
+    if source == "fixture":
+        fixture = shadow_dir / "usage.json"
+        if not fixture.is_file():
+            return None
+        try:
+            payload = json.loads(fixture.read_text())
+        except (OSError, json.JSONDecodeError):
+            return None
+    else:
+        try:
+            auth = json.loads(auth_file.read_text())
+            tokens = auth.get("tokens") or {}
+            access_token = tokens.get("access_token")
+            account_id = tokens.get("account_id")
+            if not access_token:
+                return None
+            headers = {
+                "Authorization": f"Bearer {access_token}",
+                "User-Agent": "codex-cli",
+            }
+            if account_id:
+                headers["ChatGPT-Account-Id"] = account_id
+            req = urllib.request.Request(USAGE_URL, headers=headers)
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                payload = json.loads(resp.read())
+        except (OSError, json.JSONDecodeError, urllib.error.URLError, ValueError):
+            return None
+
+    rl = payload.get("rate_limit")
+    if not isinstance(rl, dict):
+        return None
+
+    primary = rl.get("primary_window")
+    secondary = rl.get("secondary_window")
+    windows = [w for w in (primary, secondary) if isinstance(w, dict)]
+    if not windows:
+        return None
+
+    weekly = max(windows, key=lambda w: w.get("limit_window_seconds") or 0)
+    allowed = rl.get("allowed", True)
+    limit_reached = rl.get("limit_reached", False)
+    any_full = any((w.get("used_percent") or 0) >= 100 for w in windows)
+    exhausted = (not allowed) or bool(limit_reached) or any_full
+
+    raw_reset = weekly.get("reset_at")
+    reset_at = int(raw_reset) if isinstance(raw_reset, (int, float)) and raw_reset > 0 else None
+    week_pct = weekly.get("used_percent")
+    week_pct_int = round(week_pct) if isinstance(week_pct, (int, float)) else 0
+
+    return {
+        "account": account,
+        "exhausted": exhausted,
+        "reset_at": reset_at,
+        "week_pct": week_pct_int,
+    }
+
+
+def pick_auto_account(user_home: Path) -> int:
+    logged_in: list[tuple[int, Path]] = []
+    for n in range(1, 10):
+        shadow = user_home / f".codex-{n}"
+        auth_file = shadow / "auth.json"
+        if auth_file.is_file() and not auth_file.is_symlink() and auth_file.stat().st_size > 0:
+            logged_in.append((n, shadow))
+
+    if not logged_in:
+        print("1\t")
+        return 0
+
+    with ThreadPoolExecutor(max_workers=len(logged_in)) as pool:
+        results = list(pool.map(lambda pair: fetch_usage_for_account(pair[0], pair[1]), logged_in))
+
+    candidates = [r for r in results if r is not None]
+    if not candidates:
+        print(f"{logged_in[0][0]}\t")
+        return 0
+
+    candidates.sort(
+        key=lambda c: (
+            c["exhausted"],
+            c["reset_at"] is None,
+            c["reset_at"] or 0,
+            c["account"],
+        )
+    )
+    pick = candidates[0]
+    now = float(os.environ.get("CODEX_ACCOUNT_NOW") or time.time())
+    countdown = format_countdown(pick["reset_at"], now)
+    summary = f"week {pick['week_pct']}% used"
+    if countdown:
+        summary += f", resets in {countdown}"
+    print(f"{pick['account']}\t{summary}")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) == 4 and argv[1] == "prepare":
+        return prepare_shadow_home(Path(argv[2]), Path(argv[3]))
+    if len(argv) == 3 and argv[1] == "pick-auto":
+        return pick_auto_account(Path(argv[2]))
+    print("usage: codex-account-helper <prepare <shared> <shadow> | pick-auto <home>>", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

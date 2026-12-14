@@ -4,7 +4,7 @@ iCloud owns shared provider settings and the supported notification/display pref
 
 Run `just codexbar-setup` to apply local settings. The same setup runs during `just up`; the Brewfile installs CodexBar and uv, and setup installs claude-swap 0.26.0 when it is missing. An existing claude-swap installation is retained. Edit `scripts/data/codexbar-local.json` to change the merged icon, stacked account layout, local Spark visibility, Claude connection source, Keychain prompt policy, or account paths.
 
-Setup merges only those fields into the app's private `~/.config/codexbar/config.json`, preserves provider order, credentials, and iCloud-managed fields, and restarts CodexBar only when settings actually change. Account paths expand against the current home directory. The extra Codex profile is configured only once its `auth.json` exists; rerun setup after signing into that account on a new Mac.
+Setup merges only those fields into the app's private `~/.config/codexbar/config.json`, preserves provider order, credentials, and iCloud-managed fields, and restarts CodexBar only when settings actually change. Account paths expand against the current home directory. The Codex profiles (`~/.codex-1`, `~/.codex-2`; see [codex-account.md](codex-account.md)) are configured once their `auth.json` exists; rerun setup after signing into them on a new Mac.
 
 The live config, account directories, Claude swap backups, and app preferences plist stay outside Git. CodexBar may write secrets into its config, including secrets received through optional encrypted iCloud sync. The local settings file in this repo contains no credentials and is not symlinked over the live config.
 

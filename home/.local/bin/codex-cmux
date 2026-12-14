@@ -132,7 +132,7 @@ resume_selector() {
 }
 
 if [[ -z "$real_codex" || ! -x "$real_codex" ]]; then
-    printf 'codex2: real Codex binary not found\n' >&2
+    printf 'codex-cmux: real Codex binary not found\n' >&2
     exit 1
 fi
 

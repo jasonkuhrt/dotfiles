@@ -1,0 +1,13 @@
+#!/bin/sh
+# Pin Codex to account 2 (`codex-account 2`, docs/codex-account.md) for non-fish callers
+# such as zsh, agents, and scripts. Syncs shadow-home links first, then execs the native binary
+# directly so callers own the codex PID cleanly.
+user_home="${CODEX_ACCOUNT_HOME:-$HOME}"
+base="$user_home/.codex"
+dir="$user_home/.codex-2"
+helper="${CODEX_ACCOUNT_HELPER:-$user_home/.local/libexec/codex/codex-account-helper}"
+if [ ! -x "$helper" ]; then
+    helper="$HOME/.local/libexec/codex/codex-account-helper"
+fi
+"$helper" prepare "$base" "$dir" || exit $?
+exec env CODEX_HOME="$dir" "${CODEX_ACCOUNT_BIN:-$user_home/.local/bin/codex}" "$@"

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Explicit CODEX_HOME (T3 Code shadowHomePath, CodexBar, or codexN) bypasses account selection
+# and execs the real Codex binary directly with zero wrapper overhead.
+if [ -n "${CODEX_HOME:-}" ]; then
+    exec "${CODEX_ACCOUNT_BIN:-$HOME/.local/bin/codex}" "$@"
+fi
+
+# Plain `codex` from a non-fish shell (zsh, agents, scripts) follows fish's `codex` function
+# (docs/codex-account.md). Where the function is missing, fall back to the real binary.
+exec fish -c 'if functions -q codex; codex $argv; else; set -l bin "$CODEX_ACCOUNT_BIN"; test -n "$bin"; or set bin "$HOME/.local/bin/codex"; exec $bin $argv; end' -- "$@"

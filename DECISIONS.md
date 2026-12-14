@@ -179,6 +179,21 @@ required by `lead`. Other sessions rely on the summary and any records their own
 - Drop the Compact Instructions once Claude Code's own summary prompt keeps identifiers, in-flight signals
   and record paths.
 
+**T3 Code, 2026-12-14**
+
+Jason chose twice the default GPT-6.3 Astra window for the Codex2 provider in T3 Code.
+Its launch arguments supply `-c model_context_window=544000`. The shared Codex configuration
+and the automatic compaction fraction stay at their defaults. The override follows the
+provider across models, subject to each model's maximum.
+
+In a long design session, five recent compactions each left about 124k tokens in use.
+At the [272k default](https://learn.chatgpt.com/docs/models), that left about 121k tokens
+before the next [90% threshold](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/protocol/src/openai_models.rs#L587-L598).
+At 544k the same retained context leaves about 366k. Longer requests can consume more
+[usage allowance](https://learn.chatgpt.com/docs/pricing). Return to the model default
+when it provides that headroom on its own, or if the added usage or latency outweighs
+the benefit of fewer interruptions.
+
 **Sources:**
 - [Claude Code model configuration](https://code.claude.com/docs/en/model-config) ("default auto-compact
   thresholds") and [costs](https://code.claude.com/docs/en/costs), read 2026-11-10.

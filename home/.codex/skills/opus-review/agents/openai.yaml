@@ -1,4 +1,0 @@
-interface:
-  display_name: 'Opus Review'
-  short_description: 'Independent Opus review followed by confirmed repairs'
-  default_prompt: 'Use $opus-review to have Opus 5.5 independently review this plan or change, prefer the app when straightforward, then verify and repair confirmed findings within the originating task and its existing permissions.'

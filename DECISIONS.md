@@ -353,6 +353,9 @@ and an explicit setting adds nothing.
 
 ## Decision 15: Claude Code Starts on Opus
 
+Amended by Decision 21 on 2026-12-15: default `effortLevel` and
+`claude-opus-5-5` `maxEffortLevel` are set to `high`.
+
 **Context**
 
 Opus 5.5 is Claude Code's usual account-type default. User settings can
@@ -607,3 +610,56 @@ sentence that scopes it from `home/.agents/AGENTS.md` and Heartbeat's
   partner (`t3_thread_send`) from a fresh gate review.
 - Instruction review: `claude-fable-5-2` at `xhigh` (Pass with edits on
   Heartbeat PR #6879 + dotfiles companion `550215b9`), 2026-12-11.
+
+## Decision 21: Cap Claude Opus at `high` Effort and Exclude It from Reviews
+
+**Context**
+
+Claude Code 2.1.323 permits `xhigh`, `max` and `ultrathink` on `claude-opus-5-5`.
+`home/.claude/settings.json.merge` kept `"effortLevel": "xhigh"` from when Fable
+was the default model (before Decision 15 switched `model` to `claude-opus-5-5`),
+and live `~/.claude/settings.json` also carried `modelSettings["claude-opus-5-5"].effortLevel: "xhigh"`.
+On 2026-12-15, a lead running in Antigravity (which truncates `~/.gemini/AGENTS.md`
+at about 24 KB before `## Workflow Rules`) launched `claude-opus-5-5` at `xhigh`
+as a second pre-code design reviewer, picked from T3 Code's model list, hitting
+Claude's weekly quota limit.
+
+**Decision**
+
+Set top-level `"effortLevel": "high"` and `modelSettings["claude-opus-5-5"]` to
+`{ "effortLevel": "high", "maxEffortLevel": "high" }` (with `claude-fable-5-2`
+kept at `"effortLevel": "xhigh"`) in `home/.claude/settings.json.merge` and live
+`~/.claude/settings.json`. In `home/.agents/AGENTS.md`, ban launching Opus for
+reviews or above `high` effort under `## Workflow Rules`, add a one-line pointer
+above Antigravity's 24 KB truncation cap so truncated harnesses read `## Workflow Rules`
+before launching a worker, subagent, reviewer or design partner, update
+`use-workers`, and remove `home/.codex/skills/opus-review/`.
+
+**Value and cost**
+
+- Claude Code clamps a `claude-opus-5-5` launch asked for at `xhigh` or `max` to
+  `high` (probed with `--effort` on the CLI) and leaves Fable at `xhigh`. Not
+  probed: the `ultrathink` keyword, which T3 Code sends as a prompt prefix with
+  no effort value, and a launch through T3 Code.
+- Cost: the cap also holds in sessions Jason runs himself on Opus;
+  `modelSettings["claude-opus-5-5"]` must be updated when a newer Opus version
+  supersedes `claude-opus-5-5`; and `home/.agents/AGENTS.md` carries one extra
+  top-of-file pointer line.
+
+**Revisit**
+
+Revisit when Jason wants Opus for reviews or above `high` effort again, when a
+newer Opus version replaces `claude-opus-5-5`, or when Antigravity raises or
+removes its 24 KB global rules truncation cap.
+
+**Sources**
+
+- Jason's rulings of 2026-12-10 and 2026-12-15, quoted in the commit that adds
+  this decision.
+- Claude Code changelog 2.1.267 entry (`~/repo-references/claude-code/CHANGELOG.md`,
+  `maxEffortLevel`) and `--init-only --debug` probes on Claude Code 2.1.323 on
+  2026-12-15 verifying that `--model claude-opus-5-5 --effort xhigh` and
+  `--effort max` clamp to `high` while `--model claude-fable-5-2 --effort xhigh`
+  stays unclamped.
+- Heartbeat companion issue: HEA-13689.
+- Instruction review: `claude-fable-5-2` at `xhigh` (Pass with edits), 2026-12-15.

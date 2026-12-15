@@ -155,13 +155,20 @@
     }
   },
   "feedbackDrafts": "off",
-  "effortLevel": "xhigh",
+  "effortLevel": "high",
   "modelSettings": {
     "claude-fable-5": {
       "effortLevel": "xhigh"
     },
     "claude-fable-5-1": {
       "effortLevel": "xhigh"
+    },
+    "claude-fable-5-2": {
+      "effortLevel": "xhigh"
+    },
+    "claude-opus-5-5": {
+      "effortLevel": "high",
+      "maxEffortLevel": "high"
     }
   },
   "skipDangerousModePermissionPrompt": true,

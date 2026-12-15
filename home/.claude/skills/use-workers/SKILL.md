@@ -56,7 +56,7 @@ launch and reconciliation.
 | Jev    | Typed judgments over supplied evidence                            | TypeSafe quota; supplied state, no conversation                  | `typesafe` (`typesafe-ai`)                                        |
 | Sonnet | Only when indicated: fully briefed work, easy app steering        | Claude quota; fresh context and result checking                  | Claude app or Agent tool                                          |
 | OpenAI worker | Fully briefed work, bulk reads, mechanical edits and reviews | OpenAI quota; fresh context and result checking | Configured model and effort |
-| Opus   | Chat context, taste and design; lead, inheriting fork or subagent | Claude quota; an inheriting fork can reuse context               | Lead or Claude session/Agent tool, using the available Opus model |
+| Opus   | Non-review work: chat context, taste, design and implementation (never for reviews, never above `high` effort; Workflow Rules) | Claude quota; an inheriting fork can reuse context               | Lead or Claude session/Agent tool, using the available Opus model at `high` effort |
 | Astra  | Reasoning worker or reviewer only when Jason names Astra for the work (Workflow Rules) | OpenAI quota; fresh context and result checking | `gpt-6-astra` |
 | Fable  | Claude worker or reviewer only when Jason names Fable for the work or his project roster's role gives it (Workflow Rules) | Claude quota; app or CLI session | Use an enabled Claude route offering the requested model id (Workflow Rules). From Codex, use `fable-review` for a review. |
 
@@ -104,7 +104,8 @@ assignment determines its role, not its harness.
    lives in. The global Workflow Rules own this; [Workers in one
    checkout](#workers-in-one-checkout) has what each brief says.
 9. **Effort.** Opus and the OpenAI worker keep their defaults unless a
-   different allowed effort is indicated. For another engine indicated without
+   different allowed effort is indicated (Opus never runs above `high`, Workflow
+   Rules). For another engine indicated without
    one, weigh the reasoning the work needs: extra effort costs more and is
    wasted on mechanical work. Pass the chosen effort where supported.
 

@@ -6,8 +6,8 @@ skill supplies defaults for model and reviewer label. Jason's explicit values
 override those defaults. Select the model before the reviewer label: use an
 explicit reviewer label when supplied;
 otherwise derive the label from the selected model. The wrapper's default
-label applies only to its default model. For example, `claude-opus-5-5` is
-`Opus 5.5` and `claude-fable-5-2` is `Fable 5.2`.
+label applies only to its default model. For example, `claude-fable-5-2` is
+`Fable 5.2`.
 
 The public skill also defines the coordinating Codex agent's receipt policy.
 When it supplies none, a request for review alone means assess and report;

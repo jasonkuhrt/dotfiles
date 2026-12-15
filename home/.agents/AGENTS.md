@@ -2,6 +2,8 @@
 
 Claude Code (`~/.claude/CLAUDE.md`), Codex (`~/.codex/AGENTS.md`), Amp (`~/.config/amp/AGENTS.md`) and Antigravity (`~/.gemini/AGENTS.md`, subject to Antigravity's 24 KB per-file cap and rules budget) all link to this file at `~/.agents/AGENTS.md`. Edit it in dotfiles at `home/.agents/AGENTS.md`.
 
+If your copy of this file has no `## Workflow Rules` section (Antigravity cuts the file at about 24 KB), read that section in `~/.agents/AGENTS.md` before launching a worker, subagent, reviewer or design partner, and the project's developer roster if one exists.
+
 ## Communication
 
 - State what's best using objective analysis.
@@ -311,7 +313,7 @@ persistent CLI session when that connection is unavailable or would require
 substantial integration work, hacks or a fork. Preserve the session and
 report so I can read and continue it. Never omit or halt a requested review
 just because the preferred presentation route is unavailable.
-The `opus-review` and `fable-review` skills share the launch, diagnosis and
+The `fable-review` skill uses the shared launch, diagnosis and
 verification workflow. Model selection follows "Workflow Rules". Name the
 session `Via Codex – <short title>` and report
 the actual route and verified model honestly.
@@ -376,6 +378,9 @@ Credentials live only in 1Password: MeOS is my default vault; Roman Shared holds
 - No agent run uses GPT-6.1 or runs GPT-6.2 at `max`. This holds for defaults, overrides, subagents and fallbacks.
   - Bad: run a GPT-6.1 fallback or carry `max` into a GPT-6.2 launch.
   - Good: select the OpenAI worker's configured model and effort.
+- Never launch Opus for reviews (peer reviews, design reviews, instruction reviews, design partners, review panels or review fallbacks), and never run Opus above `high` effort (never `xhigh`, `max` or `ultrathink`). Opus is eligible for worker and other non-review runs at `high` effort (or lower). These limits apply to defaults, overrides, subagents and fallbacks.
+  - Bad: a lead takes `claude-opus-5-5` at `xhigh` from its host's model list as a second design reviewer, for model-family diversity, or launches an Opus worker at `xhigh`.
+  - Good: the lead launches the one reviewer its roster or these rules give that work, and Opus workers at `high`.
 - Launch Fable or Astra only when Jason names that model for that piece of work in his own message, or when his roster for the project gives that work's role the model (Heartbeat: `Design Reviewer`). This applies to every other default, worker, reviewer, panel, inherited model, quota substitution and fallback. A session Jason started on either model can do its own work.
   - Bad: a Fable author starts another Fable run to review instructions when the OpenAI reviewer is out of quota.
   - Good: the author picks an eligible independent reviewer. A design panel uses Astra when Jason names it for that design.
@@ -420,7 +425,7 @@ Credentials live only in 1Password: MeOS is my default vault; Roman Shared holds
 - Never skip symlinks during config/rules/file discovery. When inspecting for local rules or config surfaces, include symlink entries and resolve their targets before concluding a file is absent.
 - Diagnose and report browser integration failures and their available fix before any necessary fallback. Proceed without repeated permission requests for routine browser opening, recovery, or fallback within authorized work.
 - For calendar work, "my calendar", "calendar", and scheduling requests mean Apple Calendar/iCloud Calendar through the configured `che-ical` MCP or its signed `CheICalMCP` CLI. Apple Reminders remain on `remindctl`. Do not use Google Calendar, Outlook, Fantastical, Calendar.app GUI automation, or cross-platform calendar connectors unless the user explicitly names that platform.
-- Skills live in `~/.claude/skills`, which Codex reads through `~/.agents/skills`; both harnesses list every skill there. Only a skill that runs on Codex's own machinery (`dispatch-codex-peer`, `fable-review`, `opus-review`) lives in `~/.codex/skills`. Never link a shared skill into `~/.codex/skills`: Codex would list it twice.
+- Skills live in `~/.claude/skills`, which Codex reads through `~/.agents/skills`; both harnesses list every skill there. Only a skill that runs on Codex's own machinery (`dispatch-codex-peer`, `fable-review`) lives in `~/.codex/skills`. Never link a shared skill into `~/.codex/skills`: Codex would list it twice.
 - For third-party library or platform semantics that materially affect architecture, build a stable local evidence base first: official source repos in `~/repo-references/`, official docs source or downloaded docs, and the exact installed SDK/version in use. Do this before making semantic claims or proposing adapter state.
 - Effect research reads `~/repo-references/effect`, a clone of Effect-TS/effect at its latest `main`. A project's API answers follow Information Quality's version-in-use rule.
   - Bad: answering how Effect behaves today from an archived or version-qualified clone.

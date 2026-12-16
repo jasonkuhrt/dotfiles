@@ -2546,6 +2546,113 @@ async function verifyInternalSessionTargets(base) {
   checks.push(
     'unknown noncache descendants, unclassified descendant symlinks and missing targets through external ancestor aliases remain blocked',
   );
+
+  // pnpm v11 symlinks packages inside a real node_modules directory into an
+  // external store. A .session link into that internal node_modules entry
+  // stays regenerable (remapped to the lexical internal path), while an
+  // external alias above node_modules or a target inside another removal root
+  // or an .alchemy directory holding local state remains blocked.
+  const storeDep = path.join(outside, 'pnpm-store', 'ext-dep');
+  await fs.mkdir(storeDep, { recursive: true });
+  await fs.writeFile(path.join(storeDep, 'index.js'), 'export default 1;\n');
+  const pnpmBranch = 'codex/pnpm-store-session-link';
+  const pnpmSource = await fs.realpath(await worktree(pnpmBranch, head));
+  await fs.writeFile(path.join(pnpmSource, '.gitignore'), 'node_modules/\n');
+  await fs.mkdir(path.join(pnpmSource, 'parts', 'pkg', 'node_modules'), {
+    recursive: true,
+  });
+  const linkedDep = path.join(
+    pnpmSource,
+    'parts',
+    'pkg',
+    'node_modules',
+    'ext-dep',
+  );
+  await fs.symlink(storeDep, linkedDep);
+  await fs.mkdir(path.join(pnpmSource, '.session', 'scratch', 'node_modules'), {
+    recursive: true,
+  });
+  await fs.symlink(
+    linkedDep,
+    path.join(pnpmSource, '.session', 'scratch', 'node_modules', 'ext-dep'),
+  );
+  const pnpmPreservation = await preserveBranch(repo, {
+    branch: pnpmBranch,
+    path: pnpmSource,
+    head,
+    remote: 'origin',
+    runId: 'fixture-pnpm-store-link',
+    removalRoots: [pnpmSource, unknownSource],
+  });
+  assert.deepEqual(
+    pnpmPreservation.sessionSnapshot.externalLinkPreservation.map((item) => ({
+      path: item.path,
+      relativeTarget: item.relativeTarget,
+      outsideWorktree: item.outsideWorktree,
+      preservation: item.preservation,
+    })),
+    [
+      {
+        path: '.session/scratch/node_modules/ext-dep',
+        relativeTarget: 'parts/pkg/node_modules/ext-dep',
+        outsideWorktree: false,
+        preservation: 'regenerable_cache_target_not_copied',
+      },
+    ],
+  );
+  const pnpmMessage = await git(repo, [
+    'show',
+    '-s',
+    '--format=%B',
+    pnpmPreservation.checkpoint,
+  ]);
+  assert.match(pnpmMessage, /\.\.\/\.\.\/\.\.\/parts\/pkg\/node_modules\/ext-dep/u);
+  // Retargeting the node_modules entry into another removal root fails verification.
+  const siblingSecret = path.join(unknownSource, 'sibling-only.txt');
+  await fs.writeFile(siblingSecret, 'keep\n');
+  await fs.unlink(linkedDep);
+  await fs.symlink(siblingSecret, linkedDep);
+  await assert.rejects(
+    verifyPreservation(repo, pnpmPreservation),
+    /Omitted internal \.session target changed/u,
+  );
+  await fs.unlink(linkedDep);
+  await fs.symlink(storeDep, linkedDep);
+  await verifyPreservation(repo, pnpmPreservation);
+  // External alias above node_modules stays blocked.
+  await fs.mkdir(path.join(outside, 'node_modules', 'aliased-dep'), {
+    recursive: true,
+  });
+  await fs.symlink(outside, path.join(pnpmSource, 'outside-alias'));
+  await fs.symlink(
+    path.join(pnpmSource, 'outside-alias', 'node_modules', 'aliased-dep'),
+    path.join(pnpmSource, '.session', 'via-alias'),
+  );
+  const viaAliasLink = (await inspectSession(pnpmSource)).externalSymlinks.find(
+    (item) => item.path === '.session/via-alias',
+  );
+  assert.equal(await inspectOmittedSessionTarget(pnpmSource, viaAliasLink), null);
+  await fs.unlink(path.join(pnpmSource, '.session', 'via-alias'));
+  await fs.unlink(path.join(pnpmSource, 'outside-alias'));
+  // .alchemy holding a local state store stays blocked even when linking outside.
+  await fs.mkdir(path.join(pnpmSource, '.alchemy', 'state'), {
+    recursive: true,
+  });
+  await fs.symlink(
+    storeDep,
+    path.join(pnpmSource, '.alchemy', 'state', 'ext'),
+  );
+  await fs.symlink(
+    path.join(pnpmSource, '.alchemy', 'state', 'ext'),
+    path.join(pnpmSource, '.session', 'alchemy-state'),
+  );
+  const alchemyLink = (await inspectSession(pnpmSource)).externalSymlinks.find(
+    (item) => item.path === '.session/alchemy-state',
+  );
+  assert.equal(await inspectOmittedSessionTarget(pnpmSource, alchemyLink), null);
+  checks.push(
+    'session links into real internal node_modules entries that resolve into an external store are omitted as regenerable caches while external aliases, sibling removal roots and .alchemy state stores stay blocked',
+  );
 }
 
 async function executeRestore(record, options = {}) {

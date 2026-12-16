@@ -252,33 +252,78 @@ export function cacheLike(file) {
 // Lexically inside the worktree, allowing an alias of the worktree root
 // itself, such as macOS's /var for /private/var. A path that reaches the
 // worktree only through a symlink below its root is still outside.
-async function lexicallyInside(lexicalPath, worktreePath) {
-  if (isInside(lexicalPath, worktreePath)) return true;
+async function lexicalRelativeInside(lexicalPath, worktreePath) {
+  if (isInside(lexicalPath, worktreePath))
+    return toGitPath(path.relative(worktreePath, lexicalPath));
   // The alias must name the worktree's own directory entry: the same name
   // under a parent that resolves to the worktree's real parent.
   const realParent = await fs.realpath(path.dirname(worktreePath));
   const name = path.basename(worktreePath);
   for (let ancestor = lexicalPath; ; ancestor = path.dirname(ancestor)) {
-    if (path.dirname(ancestor) === ancestor) return false;
+    if (path.dirname(ancestor) === ancestor) return null;
     if (path.basename(ancestor) !== name) continue;
     try {
       if ((await fs.lstat(ancestor)).isSymbolicLink()) continue;
       if ((await fs.realpath(path.dirname(ancestor))) === realParent)
-        return true;
+        return toGitPath(path.relative(ancestor, lexicalPath));
     } catch (error) {
       if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
     }
   }
 }
 
+/**
+ * @description True when `relative` enters a real (non-symlink) regenerable
+ * cache directory inside `worktreePath` outside `.session`, excluding `.alchemy`
+ * directories that hold a local `state` store. Covers links into worktree
+ * `node_modules` entries that pnpm symlinks into an external package store
+ * while rejecting external aliases above the cache root.
+ */
+async function entersInternalCacheDirectory(worktreePath, relative) {
+  if (!relative) return false;
+  const parts = relative.split('/');
+  if (parts[0] === sessionRoot) return false;
+  for (let index = 0; index < parts.length; index += 1) {
+    const prefix = parts.slice(0, index + 1).join('/');
+    let stat;
+    try {
+      stat = await fs.lstat(safeChild(worktreePath, prefix));
+    } catch (error) {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
+      throw error;
+    }
+    if (!stat.isDirectory()) return false;
+    if (await alchemyStateRoot(worktreePath, prefix)) return false;
+    if (cacheLike(prefix)) return true;
+  }
+  return false;
+}
+
 export async function inspectOmittedSessionTarget(worktreePath, link) {
-  if (link.outsideWorktree) return null;
+  const lexicalRelative = await lexicalRelativeInside(
+    link.lexicalResolved,
+    worktreePath,
+  );
+  if (lexicalRelative === null || lexicalRelative === '') return null;
+  if (link.outsideWorktree) {
+    if (
+      !link.targetExists ||
+      !(await entersInternalCacheDirectory(worktreePath, lexicalRelative))
+    )
+      return null;
+    return {
+      path: link.path,
+      target: link.target,
+      relativeTarget: lexicalRelative,
+      lexicalResolved: link.lexicalResolved,
+      resolved: link.resolved,
+      targetExists: link.targetExists,
+      outsideWorktree: false,
+      preservation: 'regenerable_cache_target_not_copied',
+    };
+  }
   const relativeTarget = toGitPath(path.relative(worktreePath, link.resolved));
-  if (
-    !(await lexicallyInside(link.lexicalResolved, worktreePath)) ||
-    relativeTarget === ''
-  )
-    return null;
+  if (relativeTarget === '') return null;
   const detail = {
     path: link.path,
     target: link.target,
@@ -1198,6 +1243,9 @@ export async function assertExternalLinksPreserved(
     const lexicalTargetRemovedElsewhere = otherRemovalRoots.some((root) =>
       link.lexicalLocations.some((location) => isInside(location, root)),
     );
+    const realTargetRemovedElsewhere = otherRemovalRoots.some((root) =>
+      isInside(link.resolved, root),
+    );
     if (!link.outsideSession && !lexicalTargetRemovedElsewhere) continue;
     const relativeTarget = toGitPath(
       path.relative(worktreePath, link.resolved),
@@ -1210,6 +1258,13 @@ export async function assertExternalLinksPreserved(
       });
       continue;
     }
+    if (!lexicalTargetRemovedElsewhere && !realTargetRemovedElsewhere) {
+      const omitted = await inspectOmittedSessionTarget(worktreePath, link);
+      if (omitted) {
+        annotations.push(omitted);
+        continue;
+      }
+    }
     if (link.outsideWorktree || lexicalTargetRemovedElsewhere) {
       fail(
         'A .session symlink target is missing or lies inside a removal root',
@@ -1220,11 +1275,6 @@ export async function assertExternalLinksPreserved(
           lexicalResolved: link.lexicalResolved,
         },
       );
-    }
-    const omitted = await inspectOmittedSessionTarget(worktreePath, link);
-    if (omitted) {
-      annotations.push(omitted);
-      continue;
     }
     if (
       !link.outsideWorktree &&
@@ -2688,19 +2738,33 @@ export async function verifyPreservation(
     ...(record.removalRoots ?? []),
     record.path,
   ]);
+  const otherRemovalRoots =
+    record.path === null || sourceRemoved
+      ? []
+      : await resolveRemovalRoots(removalRoots, { exclude: record.path });
   for (const saved of record.sessionSnapshot.externalLinkPreservation ?? []) {
     if (
       !sourceRemoved &&
       [
+        'regenerable_cache_target_not_copied',
         'regenerable_cache_container_target_not_copied',
         'internal_target_was_missing',
       ].includes(saved.preservation)
     ) {
+      const target = await inspectSessionTarget(saved.lexicalResolved);
+      const removedElsewhere = otherRemovalRoots.some(
+        (root) =>
+          target.lexicalLocations.some((location) => isInside(location, root)) ||
+          isInside(target.resolved, root),
+      );
       const link = {
         ...saved,
-        ...(await inspectSessionTarget(saved.lexicalResolved)),
+        ...target,
+        outsideWorktree: !isInside(target.resolved, record.path),
       };
-      const observed = await inspectOmittedSessionTarget(record.path, link);
+      const observed = removedElsewhere
+        ? null
+        : await inspectOmittedSessionTarget(record.path, link);
       if (!sameJson(observed, saved))
         fail('Omitted internal .session target changed after preservation', {
           path: saved.path,

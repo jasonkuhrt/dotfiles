@@ -463,17 +463,21 @@ async function externalSessionPreservation(
   const otherRemovalRoots = await resolveRemovalRoots(removalRoots, {
     exclude: worktree,
   });
+  const within = (candidate, parent) => {
+    const relative = path.relative(parent, candidate);
+    return (
+      relative === '' ||
+      (relative !== '..' &&
+        !relative.startsWith(`..${path.sep}`) &&
+        !path.isAbsolute(relative))
+    );
+  };
   for (const link of session.externalSymlinks ?? []) {
     const lexicalTargetRemovedElsewhere = otherRemovalRoots.some((root) =>
-      link.lexicalLocations.some((location) => {
-        const relative = path.relative(root, location);
-        return (
-          relative === '' ||
-          (relative !== '..' &&
-            !relative.startsWith(`..${path.sep}`) &&
-            !path.isAbsolute(relative))
-        );
-      }),
+      link.lexicalLocations.some((location) => within(location, root)),
+    );
+    const realTargetRemovedElsewhere = otherRemovalRoots.some((root) =>
+      within(link.resolved, root),
     );
     if (!link.outsideSession && !lexicalTargetRemovedElsewhere) continue;
     const relative = path
@@ -496,6 +500,13 @@ async function externalSessionPreservation(
       });
       continue;
     }
+    if (!lexicalTargetRemovedElsewhere && !realTargetRemovedElsewhere) {
+      const omitted = await inspectOmittedSessionTarget(worktree, link);
+      if (omitted) {
+        annotations.push(omitted);
+        continue;
+      }
+    }
     if (link.outsideWorktree || lexicalTargetRemovedElsewhere) {
       blockers.push(
         blocker(
@@ -504,11 +515,6 @@ async function externalSessionPreservation(
           detail,
         ),
       );
-      continue;
-    }
-    const omitted = await inspectOmittedSessionTarget(worktree, link);
-    if (omitted) {
-      annotations.push(omitted);
       continue;
     }
     if (

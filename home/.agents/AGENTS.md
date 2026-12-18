@@ -4,6 +4,20 @@ Claude Code (`~/.claude/CLAUDE.md`), Codex (`~/.codex/AGENTS.md`), Amp (`~/.conf
 
 If your copy of this file has no `## Workflow Rules` section (Antigravity cuts the file at about 24 KB), read that section in `~/.agents/AGENTS.md` before launching a worker, subagent, reviewer or design partner, and the project's developer roster if one exists.
 
+## Modes
+
+A mode is on or off by its line below. Jason flips it with its fish command, which edits this file, commits and pushes, or by asking an agent to. A session reads the modes when it starts.
+
+**Quota saver: on** (`quota-saver on|off`)
+
+While it is on, no agent starts or resumes another agent run until Jason says yes to that run in the chat. A run is a subagent, fork, worker, reviewer, review panel, design partner, delegated task, Workflow, or a `codex exec` or `claude -p` run. This overrides every rule and skill that starts one on its own, reviews included.
+
+- A yes covers the one run it names. Jason's own message asking for a run ("review it with Fable", "use workers", `/use-workers`) is that yes. A skill he invokes that starts runs on its own is not.
+- Ask in one line: the run's purpose, its model and effort, and what you do meanwhile. Keep working on everything that doesn't wait on it.
+- A rule that requires a review (an instruction review, a design approval) asks for its run the same way. When Jason declines, the work goes ahead without it, and the commit or reply says the review was skipped.
+- Bad: a lead starts three research agents and a peer review because `use-workers` and `peer-review` call for them.
+- Good: the lead does the research itself and asks "Run one OpenAI-worker review of the fix at its configured effort? I'm writing the tests meanwhile."
+
 ## Communication
 
 - State what's best using objective analysis.

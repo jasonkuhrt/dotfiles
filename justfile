@@ -763,6 +763,7 @@ agy-account-check:
         [1]=ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32
         [2]=8d5e93f3d782c7f8eb3441043b8610de34a13d6d25dcbf9d9ec6f713b9ad3742
         [3]=2b1d6246d63bd2bf36f86ee425a88aa742e67fad2374896a2ac89327ec63747c
+        [4]=0354a39f93da6d471488adf13626fc79731e036efd1e43b47c49f471d395b207
     )
     accounts="${!t3_hash[*]}"
     found="$(cd "$shims" && printf '%s\n' agy[1-9] | sed 's/^agy//' | paste -sd ' ' -)"

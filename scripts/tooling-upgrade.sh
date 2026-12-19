@@ -93,7 +93,7 @@ done
 
 step "plannotator" plannotator_binary
 step "1Password CLI" bash "$DOTFILES_ROOT/scripts/setup/after/20-1password-cli.sh" --update
-step "Calendar driver" "$HOME/.local/bin/CheICalMCP" --self-update
+step "Calendar & Reminders driver" "$HOME/.local/bin/CheICalMCP" --self-update
 step "fish plugins" bash "$DOTFILES_ROOT/scripts/setup/after/07-fisher-plugins.sh"
 step "dprint plugins" bash "$DOTFILES_ROOT/scripts/setup/after/11-dprint-update.sh"
 

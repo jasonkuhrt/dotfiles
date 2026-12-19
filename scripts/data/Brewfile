@@ -61,7 +61,6 @@ brew "just"          # command runner (modern make alternative)
 
 # Apple ecosystem CLIs (EventKit/Shortcuts/iCloud-native tools — preferred over AppleScript for speed)
 brew "electrikmilk/cherri/cherri", trusted: true  # compile .cherri to .shortcut files
-brew "steipete/tap/remindctl", trusted: true  # Reminders CLI (EventKit)
 brew "steipete/tap/imsg", trusted: true  # Messages CLI (iMessage/SMS)
 brew "openclaw/tap/goplaces", trusted: true  # Google Places CLI; key from Keychain via ~/.local/bin/goplaces
 

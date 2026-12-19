@@ -1,6 +1,6 @@
 ---
 name: instruction-review
-description: The fixed start of every reviewer's prompt for a change to durable agent instructions (a rules file, a project's AGENTS.md and the files it points to, a skill, a feedback memory). Use when reviewing such a change, or when launching the review the global rules require for one.
+description: The fixed start of every reviewer's prompt for a change to durable agent instructions (a rules file, a project's AGENTS.md and the files it points to, or a skill). Use when reviewing such a change, or when launching the review the global rules require for one.
 ---
 
 # Instruction Review
@@ -16,7 +16,7 @@ Review the questions in order. Report the consequential failures together. If mi
    - the incident's literal detail stands in for the point, narrower or wider than the point is;
    - the incident was an agent missing an instruction that already existed. The fix is then what stopped that instruction reaching the agent or firing, not a second one.
 2. **Does it fix the mechanism?** A recurring failure's fix targets what let it recur. Check existing lint, hooks, language-service policy and shipped agent docs before adding guidance. A decidable constraint belongs in automated enforcement or its backlog, rather than prose a model must repeatedly apply.
-3. **Is there already an owner?** Search the global rules, the repository's `AGENTS.md` and what it points to, and skill descriptions; read candidate owners before concluding that guidance is missing or duplicated. Improve the existing owner when it needs changing; other locations point to it. Put guidance where its intended users load it, and never only in a memory when another agent needs it.
+3. **Is there already an owner?** Search the global rules, the repository's `AGENTS.md` and what it points to, and skill descriptions; read candidate owners before concluding that guidance is missing or duplicated. Improve the existing owner when it needs changing; other locations point to it. Put guidance where its intended users load it, never in a harness-private memory store.
 4. **Does its strength and scope serve the point?** Preserve the requirements the intended outcome needs, while rejecting constraints inferred only from an example or an unsupported assumption. Name each "must", "always" and "never" that binds more than the point needs. Check what useful behavior the instruction would block in the contexts where it will load. Guidance should leave contextual decisions to the agent where judgment is needed. Deleting an instruction that models have outgrown, or that another mechanism already covers, is a valid result.
 5. **Is it worth what it costs?** Every session that loads it pays for it. It earns its place only by changing a likely wrong decision with a real consequence: a durable principle over a fragile detail (a line number, one incident's specifics), and signal over length.
 6. **Is every claim true?** Each fact about a tool, file or behavior matches its source at the version in use. A number the instruction sets (a size, a count, an interval, a threshold) has a source the reviewer can read, in the instruction or in the evidence given with the change: a measurement, the user's words, or a tool's documented limit.

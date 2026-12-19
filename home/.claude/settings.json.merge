@@ -155,6 +155,8 @@
     }
   },
   "feedbackDrafts": "off",
+  "autoMemoryEnabled": false,
+  "autoDreamEnabled": false,
   "effortLevel": "high",
   "modelSettings": {
     "claude-fable-5": {

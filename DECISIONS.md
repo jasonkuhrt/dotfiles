@@ -663,3 +663,54 @@ removes its 24 KB global rules truncation cap.
   stays unclamped.
 - Heartbeat companion issue: HEA-13689.
 - Instruction review: `claude-fable-5-2` at `xhigh` (Pass with edits), 2026-12-15.
+
+## Decision 22: Disable Claude Code Auto Memory and Auto Dream Globally
+
+**Context**
+
+Claude Code enables Auto Memory (`autoMemoryEnabled`, default `true`) and Auto
+Dream memory consolidation (`autoDreamEnabled`) by default, writing and loading
+`MEMORY.md` and topic files under `~/.claude/projects/<project>/memory/`. On
+this multi-harness machine (Claude Code, Codex, Antigravity), auto-memory had
+three concrete downsides:
+
+- High baseline context overhead: a Heartbeat Claude session measured 31k tokens
+  for the memory index alone out of 117k baseline tokens (`home/.agents/AGENTS.md`).
+- Cross-harness drift and unreviewed rules: Claude-only notes are invisible to
+  Codex and Antigravity, bypass instruction review, and accumulate stale or
+  duplicated entries (22 files dissolved out of `~/meos/.claude/memory/` on
+  2026-12-19; 120 files across 14 project directories under `~/.claude/projects/`).
+- Redundancy with existing shared owners (`~/.agents/AGENTS.md`, project
+  `AGENTS.md`, skills, `DECISIONS.md`, `Wiki/People/`, beads).
+
+**Decision**
+
+Set `"autoMemoryEnabled": false` and `"autoDreamEnabled": false` in
+`home/.claude/settings.json.merge` and live `~/.claude/settings.json`. Leave
+existing `~/.claude/projects/*/memory/` files untouched on disk so nothing is
+lost before any future triage.
+
+**Value and cost**
+
+- Removes Claude Code's automatic memory-index prompt injection and background
+  memory writes/consolidation across every repo without needing per-repo
+  overrides.
+- Cost: overrides two Claude Code defaults that Anthropic continues iterating on,
+  and sessions will not capture ad-hoc per-project notes automatically; durable
+  rules must go into shared instruction owners (`AGENTS.md`, skills, `DECISIONS.md`).
+
+**Revisit**
+
+Revisit if Claude Code ships cross-harness or reviewable/opt-in memory that adds
+measured accuracy gains without baseline token bloat, or if Jason wants to
+re-enable Auto Memory in a single repo via its project `.claude/settings.json`.
+
+**Sources**
+
+- Jason's ruling of 2026-12-19 ("i've been told to disable claude memory as its
+  basicaslly a pure negative on agentic perf" → "globally").
+- Baseline token measurement recorded in `home/.agents/AGENTS.md` (2026-11-08,
+  31k tokens for memory index).
+- Verified with `/Users/jasonkuhrt/.local/bin/claude --init-only --debug` on
+  Claude Code `2.1.352` (2026-12-19): both keys present in binary and loaded
+  cleanly with exit 0 and zero settings warnings.

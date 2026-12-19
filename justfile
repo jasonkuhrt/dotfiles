@@ -41,6 +41,158 @@ tooling-cargo-upgrade +args:
 tooling-pnpm-upgrade:
     ~/Library/pnpm/bin/pnpm self-update
 
+# Refresh Homebrew release metadata and inspect available updates.
+tooling-brew-check:
+    brew update
+    brew outdated --json=v2
+
+# Upgrade all or selected formulae using current CLT, retaining rollback versions.
+tooling-brew-upgrade-formulae *names:
+    env DEVELOPER_DIR=/Library/Developer/CommandLineTools HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew upgrade --formula {{names}}
+
+# Upgrade selected apps after checking their running state.
+tooling-brew-upgrade-casks +names:
+    env DEVELOPER_DIR=/Library/Developer/CommandLineTools HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew upgrade --cask --greedy {{names}}
+
+# Replace explicitly selected manual apps with managed Homebrew casks.
+tooling-brew-install-casks +names:
+    env DEVELOPER_DIR=/Library/Developer/CommandLineTools HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --cask --force {{names}}
+
+# Install an explicitly selected formula or cask.
+tooling-brew-install +names:
+    env DEVELOPER_DIR=/Library/Developer/CommandLineTools HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install {{names}}
+
+# Repair a reviewed Homebrew link conflict after backing up the conflicting file.
+tooling-brew-link formula:
+    env HOMEBREW_NO_AUTO_UPDATE=1 brew link --overwrite {{quote(formula)}}
+
+# Activate an upgraded service after checking for active work.
+tooling-brew-service-restart name:
+    brew services restart {{name}}
+
+# Update selected App Store apps; use an interactive terminal for Touch ID.
+tooling-mas-upgrade +ids:
+    sudo -- mas upgrade {{ids}}
+
+# Reinstall selected owned App Store apps when stale install metadata blocks updates.
+tooling-mas-reinstall +ids:
+    sudo -- mas install --force {{ids}}
+
+# Use OrbStack's native updater after capturing the running container state.
+tooling-orbstack-upgrade:
+    orbctl update
+
+# Capture running containers, their full configuration, and their Docker context privately.
+tooling-containers-snapshot snapshot:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    umask 077
+    snapshot_path={{quote(snapshot)}}
+    test ! -e "$snapshot_path"
+    test ! -e "$snapshot_path.context"
+    test ! -e "$snapshot_path.inspect.json"
+    docker context show > "$snapshot_path.context"
+    docker ps --no-trunc --quiet > "$snapshot_path"
+    container_ids=()
+    while IFS= read -r container_id; do
+        container_ids+=("$container_id")
+    done < "$snapshot_path"
+    if (( ${#container_ids[@]} )); then
+        docker inspect "${container_ids[@]}" > "$snapshot_path.inspect.json"
+    else
+        printf '[]\n' > "$snapshot_path.inspect.json"
+    fi
+
+# Restore exactly the containers captured as running before an update.
+tooling-containers-restore snapshot:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    snapshot_path={{quote(snapshot)}}
+    docker_context=$(docker context show)
+    if [[ -f "$snapshot_path.context" ]]; then
+        docker_context=$(cat "$snapshot_path.context")
+    fi
+    while IFS= read -r container_id; do
+        [[ "$container_id" =~ ^[a-f0-9]{12,64}$ ]] || { printf 'Invalid container ID in snapshot.\n' >&2; exit 1; }
+    done < "$snapshot_path"
+    restore_failed=0
+    while IFS= read -r container_id; do
+        if docker --context "$docker_context" container inspect "$container_id" >/dev/null 2>&1; then
+            docker --context "$docker_context" start "$container_id" || restore_failed=1
+        else
+            printf 'Container no longer exists: %s\n' "$container_id" >&2
+            restore_failed=1
+        fi
+    done < "$snapshot_path"
+    exit "$restore_failed"
+
+# Upgrade the global Vite+ manager.
+tooling-vite-upgrade:
+    ~/.vite-plus/bin/vp upgrade
+
+# Make latest Node LTS the managed default and clear stale session pins.
+tooling-node-lts:
+    ~/.vite-plus/bin/vp env install node@lts
+    ~/.vite-plus/bin/vp env default node@lts
+    ~/.vite-plus/bin/vp env use --unset node
+
+# Update the npm/npx managed default independently of project managers.
+tooling-npm-upgrade:
+    ~/.vite-plus/bin/vp env install npm@latest
+    ~/.vite-plus/bin/vp env default npm@latest
+
+# Upgrade the official standalone Codex CLI installation.
+tooling-codex-upgrade:
+    curl -fsSL https://chatgpt.com/codex/install.sh | sh
+
+# List Apple-managed updates, including Command Line Tools.
+tooling-apple-check:
+    softwareupdate --list
+
+# Install an exact Apple Command Line Tools update using interactive sudo and Touch ID.
+tooling-apple-clt-upgrade label:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    update_label={{quote(label)}}
+    if [[ "$update_label" != "Command Line Tools for Xcode "* ]]; then
+        printf '%s\n' 'Only Apple Command Line Tools updates are supported.' >&2
+        exit 1
+    fi
+    if [[ ! -t 0 ]]; then
+        printf '%s\n' 'Run this recipe in an interactive terminal (Codex exec_command: tty=true) so sudo can offer Touch ID.' >&2
+        exit 1
+    fi
+    exec /usr/bin/sudo -- /usr/sbin/softwareupdate --install "$update_label"
+
+# Open Xcode's native App Store update page.
+tooling-xcode-update-page:
+    mas open 497799835
+
+# Accept the Xcode/SDK agreement only after explicit approval; PTY enables Touch ID.
+tooling-xcode-license-accept:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ ! -t 0 ]]; then
+        printf '%s\n' 'Run in an interactive terminal (Codex exec_command: tty=true) so sudo can offer Touch ID.' >&2
+        exit 1
+    fi
+    exec /usr/bin/sudo -- /usr/bin/xcodebuild -license accept
+
+# Register the Homebrew JDK with macOS Java wrappers using interactive sudo.
+tooling-java-register:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ ! -t 0 ]]; then
+        printf '%s\n' 'Run in an interactive terminal (Codex exec_command: tty=true) so sudo can offer Touch ID.' >&2
+        exit 1
+    fi
+    test -d /opt/homebrew/opt/openjdk/libexec/openjdk.jdk
+    exec /usr/bin/sudo -- /bin/ln -sfn /opt/homebrew/opt/openjdk/libexec/openjdk.jdk /Library/Java/JavaVirtualMachines/openjdk.jdk
+
+# Ask Google's registered native updater for the latest served Chrome build.
+tooling-chrome-upgrade:
+    ~/Library/Google/GoogleSoftwareUpdate/GoogleSoftwareUpdate.bundle/Contents/Helpers/ksadmin --install --productid com.google.Chrome --user-initiated
+
 gh-extensions-upgrade:
     gh extension upgrade --all
 

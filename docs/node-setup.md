@@ -44,9 +44,9 @@ Run the machine-level workflows through their existing root recipes:
 
 | Tool | Recipe |
 | --- | --- |
-| Vite+ | `just --justfile ~/meos/justfile tooling-vite-upgrade` |
-| Managed Node LTS | `just --justfile ~/meos/justfile tooling-node-lts` |
-| Managed npm/npx | `just --justfile ~/meos/justfile tooling-npm-upgrade` |
+| Vite+ | `just tooling-vite-upgrade` |
+| Managed Node LTS | `just tooling-node-lts` |
+| Managed npm/npx | `just tooling-npm-upgrade` |
 | Standalone pnpm | `just tooling-pnpm-upgrade` |
 | Global npm tools | `just tooling-npm-globals-upgrade PACKAGE@VERSION ...` |
 

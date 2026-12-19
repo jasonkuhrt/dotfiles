@@ -10,7 +10,7 @@ Multiple tools can drive macOS GUIs from a Claude Code session. They are NOT int
 ## Tool tier order — most precise first
 
 1. **Dedicated MCP for the concern** (Linear, Gmail, Splitwise, msgvault archive search, etc.) — API-backed, structured, fast.
-2. **Bash + scriptable APIs** — `security`, `osascript`, `gh`, `td`, `remindctl`, `CheICalMCP` (Apple Calendar), `oathtool`, etc. Anything CLI-driveable beats anything GUI-driveable.
+2. **Bash + scriptable APIs** — `security`, `osascript`, `gh`, `td`, `CheICalMCP` (Apple Calendar & Reminders), `oathtool`, etc. Anything CLI-driveable beats anything GUI-driveable.
 3. **`browse`** — for web pages, in Jason's own Chrome through the browse extension: the `browse` CLI (`browse execute --session <name> '<Playwright>'`) or its MCP server. It shares his Chrome's sign-ins; `browse --help` lists its commands. DOM-aware, ~100× cheaper than pixel clicks. **claude-in-chrome** comes second, only when browse is unavailable or a sign-in needs 1Password autofill (`request_credentials`), which only claude-in-chrome has.
 4. **AX-first native MCP** — `peekaboo` for AppKit apps with rich AX trees. Apps with an AppleScript dictionary (Mail, Finder, Music, Photos) go through `osascript` at tier 2.
 5. **Bundled `computer-use` MCP** — pixel + CGEvent, last resort. Every action burns a screenshot (~3-5k tokens).
@@ -33,7 +33,7 @@ If `mcp__computer-use__left_click` or `type` errors with a tier message, re-rout
 For Passwords.app and other AppKit apps:
 
 - **`peekaboo` first** — AX-first means named-action invocation (`AXPress "Reveal Password"`), no coordinate guessing, no per-step screenshot cost.
-- **`osascript` from Bash** for apps with rich AppleScript dictionaries (Finder, Music, Photos, and current Apple Mail state/actions). Pass a multi-line script as a quoted heredoc (`osascript <<'APPLESCRIPT'`). Use `msgvault` for the durable mail archive and search, `CheICalMCP` for calendar, and `remindctl` for reminders.
+- **`osascript` from Bash** for apps with rich AppleScript dictionaries (Finder, Music, Photos, and current Apple Mail state/actions). Pass a multi-line script as a quoted heredoc (`osascript <<'APPLESCRIPT'`). Use `msgvault` for the durable mail archive and search, and `CheICalMCP` for Apple Calendar and Reminders.
 - **Bundled `computer-use`** only when AX is degraded (Electron/WebGL/custom Skia surfaces) or for visual validation that needs a screenshot anyway (build-launch-click loops, layout-bug repros, simulator flows).
 
 For Passwords.app specifically: no scripting dictionary, but its AX tree exposes a `Reveal Password` AXAction. `peekaboo perform-action` is the cleanest path; `osascript` via System Events also works as a shell-fallback. The lock screen (LocalAuthentication / TouchID) is drawn outside any app's AX tree and cannot be automated by design — clear it once per session interactively.
@@ -58,7 +58,7 @@ For Passwords.app specifically: no scripting dictionary, but its AX tree exposes
 ## Installed tools (user scope, via `claude mcp add -s user`)
 
 - `peekaboo` — `peekaboo-mcp` (AX-first AppKit driver, 25+ tools). Install: `npm install -g @steipete/peekaboo`.
-- `che-ical` — `/Users/jasonkuhrt/.local/bin/CheICalMCP` (signed and notarized Apple Calendar EventKit MCP; Calendar tools only in Codex).
+- `che-ical` — `/Users/jasonkuhrt/.local/bin/CheICalMCP` (signed and notarized Apple Calendar & Reminders EventKit MCP).
 - `computer-use` — built-in, enable via `/mcp` per-project (Pro/Max, v2.1.85+, macOS)
 - `browse` — `/Users/jasonkuhrt/.local/bin/browse mcp` (Jason's Chrome through the browse extension; `browse status` checks the connection)
 - `claude-in-chrome` — built-in, enable via `/mcp` per-project (browser DOM; the fallback, and the 1Password autofill path)

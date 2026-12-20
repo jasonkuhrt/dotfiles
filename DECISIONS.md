@@ -715,3 +715,113 @@ re-enable Auto Memory in a single repo via its project `.claude/settings.json`.
 - Verified with `/Users/jasonkuhrt/.local/bin/claude --init-only --debug` on
   Claude Code `2.1.352` (2026-12-19): both keys present in binary and loaded
   cleanly with exit 0 and zero settings warnings.
+
+## Decision 23: Use prek for pre-commit Configurations and Keep MeOS Hook-Free
+
+**Context**
+
+On 2026-11-07 the workstation switched from pre-commit to prek for repositories
+with a `.pre-commit-config.yaml`. That same day MeOS retired both of its Git
+guards. Claude Code loads the shared agent rules and a single directory link
+exposes the skills to both harnesses.
+
+**Decision**
+
+Use prek for repositories with a pre-commit configuration. MeOS has no Git
+hooks. Dotfiles keeps its own git-hooks runtime and executable plugins.
+
+**Value and cost**
+
+Prek reads the existing configuration as a single Rust binary without a Python
+installation. Its compatibility with pre-commit determines which configurations
+it can run. MeOS relies on the shared settings and directory link for its two
+former checks.
+
+**Revisit**
+
+Revisit prek if it diverges on a configuration we use. Revisit MeOS hooks if a
+commit-time check becomes necessary that the settings and link cannot provide.
+
+**Sources**
+
+- Workstation tool decision of 2026-11-07 and MeOS commit `2c8d40b64`.
+- [Workstation Brewfile](scripts/data/Brewfile) and [Git hook plugins](.git-hooks/).
+
+## Decision 24: Manage Stacked Pull Requests with gh stack
+
+**Context**
+
+The team did not use Graphite when the workstation tools were reviewed on
+2026-11-07. GitHub's CLI already supported a chain of dependent pull requests.
+
+**Decision**
+
+Use `gh stack` to create, manage and push stacks to GitHub.
+
+**Value and cost**
+
+The existing GitHub CLI handles the stack. This choice ties the workflow to
+GitHub's stack support and leaves Graphite-specific merge workflows uncovered.
+
+**Revisit**
+
+Revisit when a team Jason works with merges through Graphite.
+
+**Sources**
+
+- Jason's workstation tool decision of 2026-11-07 and `gh stack --help`.
+
+## Decision 25: Match Code with ast-grep and Text with ripgrep
+
+**Context**
+
+A search for a call to `loadYaml` on 2026-11-07 found three text matches. Only
+one was a call. Rewriting all three would also have changed prose or strings.
+
+**Decision**
+
+Use ast-grep for structural searches and multi-file code changes. Use ripgrep
+and sd for text. Keep recurring lint patterns in the repository's
+`sgconfig.yml`.
+
+**Value and cost**
+
+A syntax-tree match can select the actual call and leave comments and strings
+alone. It requires a language-specific pattern and a preview of the matched
+nodes before a rewrite.
+
+**Revisit**
+
+Revisit if agents still reach for text replacements on multi-file code changes
+despite the shared skill.
+
+**Sources**
+
+- The 2026-11-07 search trial and the [ast-grep skill](home/.claude/skills/ast-grep/SKILL.md).
+
+## Decision 26: Keep gitleaks Until the betterleaks v2 Migration
+
+**Context**
+
+The public dotfiles repository scans outgoing commits for secrets. The
+2026-11-07 review identified betterleaks as the intended replacement, with v2
+changing revision flags, configuration loading and allowlist syntax.
+
+**Decision**
+
+Keep gitleaks for the pre-push scan. Migrate the hook and its configuration
+together when Homebrew distributes betterleaks v2.
+
+**Value and cost**
+
+Waiting avoids rewriting the hook and allowlist twice. Until the migration the
+scan continues to depend on gitleaks and its configuration format.
+
+**Revisit**
+
+Revisit when betterleaks v2 is the Homebrew release.
+
+**Sources**
+
+- [Pre-push scanner](.git-hooks/pre-push.d/10-gitleaks.sh), [configuration](.gitleaks.toml)
+  and [migration task](tasks.md).

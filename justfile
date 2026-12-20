@@ -872,7 +872,7 @@ claude-account-check:
 
     printf 'PASS: claude-account-check\n'
 
-# Exercise Antigravity profiles, quota routing, and CodexBar's scoped launch with a fake agy.
+# Exercise Antigravity profiles, quota routing, and CodexBar's account labels with a fake agy.
 agy-account-check:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -895,7 +895,9 @@ agy-account-check:
     export XDG_CONFIG_HOME="$HOME/.config"
     export AGY_ACCOUNT_BIN="$fake_agy"
     export PATH="$shims:$PATH"
-    mkdir -p "$XDG_CONFIG_HOME/fish" "$HOME/.gemini/config/skills"
+    mkdir -p "$XDG_CONFIG_HOME/fish" "$HOME/.gemini/config/skills" "$HOME/.local"
+    ln -s "$shims" "$HOME/.local/shims"
+    ln -s "$PWD/home/.local/libexec" "$HOME/.local/libexec"
     ln -s "$functions" "$XDG_CONFIG_HOME/fish/functions"
     touch "$HOME/.gemini/AGENTS.md"
 
@@ -955,13 +957,6 @@ agy-account-check:
     printf 'fixture after replacement\n' | cmp -s - "$t3_one/antigravity-oauth-token" || fail 'atomic replacement missed T3'
     [ ! -e "$t3_two/antigravity-oauth-token" ] || fail 'account 1 write reached account 2'
 
-    expect_where 'CodexBar scoped HOME' "$tmpdir/scoped|1|codexbar-scoped" \
-        env HOME="$tmpdir/scoped" SSH_TTY=codexbar-scoped AGY_CLI_FORCE_FILE_TOKEN_STORAGE=0 agy where
-    [ ! -e "$tmpdir/scoped" ] || fail 'CodexBar ran profile setup'
-    expect_where 'scoped launch from fish' "$tmpdir/scoped|1|codexbar-scoped" \
-        env HOME="$tmpdir/scoped" SSH_TTY=codexbar-scoped fish -c 'agy where'
-    [ ! -e "$tmpdir/scoped/.t3" ] || fail 'fish ran scoped profile setup'
-
     expect_where 'T3 acp passes through with real HOME' "$tmpdir/t3home|/tmp/g||/tmp/a|acp --gemini-dir /tmp/g" \
         env HOME="$tmpdir/t3home" GEMINI_HOME=/tmp/g ANTIGRAVITY_APP_DATA_DIR=/tmp/a agy acp --gemini-dir /tmp/g
     [ ! -e "$tmpdir/t3home/.agy-1" ] || fail 'acp created .agy-1 profile'
@@ -995,6 +990,41 @@ agy-account-check:
     printf 'other fixture\n' > "$t3_two/antigravity-oauth-token"
     usage 2099-12-01T12:00:00Z 0.25 0.10 > "$t3_two/usage.json"
     expect_where 'earliest weekly reset' "$two|1|" agy where
+    (
+        probe="$tmpdir/codexbar-agy-usage-test"
+        mkdir "$probe"
+        touch "$probe/open"
+        ln -s "$probe" "$tmpdir/alias"
+        cd "$probe"
+        export BROWSER="$tmpdir/alias/open"
+        expect_where 'CodexBar version' '1.6.1' agy --version
+        for n in 3 4; do
+            profile="$t3/${t3_hash[$n]}/antigravity-acp"
+            printf 'fixture\n' > "$profile/antigravity-oauth-token"
+            usage 2099-12-03T12:00:00Z "0.$n" 1 | jq '
+                .command.data.groups += [{name: "Claude and GPT models", buckets: [
+                    {id: "3p-weekly", window: "weekly", remaining_fraction: 0.5}
+                ]}]
+            ' > "$profile/usage.json"
+        done
+        agy usage --json | jq -e '
+            [.groups[].name] == ["agy1 Gemini", "agy2 Gemini", "agy3 Gemini", "agy3 C/G", "agy4 Gemini", "agy4 C/G"] and
+            .groups[0].buckets[0].id == "agy1-gemini-weekly" and
+            .groups[0].buckets[0].remaining_fraction == 0.2 and
+            .groups[1].buckets[0].reset_time == "2099-12-01T12:00:00Z" and
+            .groups[1].buckets[1].remaining_fraction == 0.1 and
+            .groups[4].buckets[0].remaining_fraction == 0.4 and
+            .groups[5].buckets[0].id == "agy4-3p-weekly"
+        ' >/dev/null || fail 'CodexBar mixed account quotas'
+        for n in 3 4; do
+            rm "$t3/${t3_hash[$n]}/antigravity-acp/antigravity-oauth-token"
+        done
+        agy usage --json | jq -e '
+            .groups[1].name == "agy2 Gemini" and .groups[2].name == "agy3" and .groups[2].buckets[0].disabled
+        ' >/dev/null || fail 'CodexBar hid a missing account or dropped a working one'
+        unset BROWSER
+        agy usage --json | cmp -s - "$t3_two/usage.json" || fail 'ordinary usage lost auto selection'
+    )
     usage 2099-12-01T12:00:00Z 0.25 0 > "$t3_two/usage.json"
     expect_where 'short window exhausted' "$one|1|" agy where
     usage 2099-12-01T12:00:00Z 0 0.10 > "$t3_two/usage.json"
@@ -1007,6 +1037,9 @@ agy-account-check:
     printf '{invalid json\n' > "$t3_two/usage.json"
     rm "$t3_one/antigravity-oauth-token"
     expect_where 'only account 2 signed in, usage unavailable' "$two|1|" agy where
+    if (cd "$tmpdir/codexbar-agy-usage-test" && BROWSER="$PWD/open" agy usage --json); then
+        fail 'CodexBar reported success with no usable accounts'
+    fi
 
     mkdir -p "$HOME/.agy-9/.gemini/antigravity-cli"
     if fish -c 'agy-account 9 where' >/dev/null 2>&1; then

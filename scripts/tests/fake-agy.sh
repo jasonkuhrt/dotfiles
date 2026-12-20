@@ -2,6 +2,9 @@
 set -eu
 
 case "${1:-}" in
+    --version)
+        echo 1.6.1
+        ;;
     where)
         printf '%s\n' "$HOME|${AGY_CLI_FORCE_FILE_TOKEN_STORAGE:-}|${SSH_TTY:-}"
         ;;

@@ -52,12 +52,20 @@ In T3 Settings → Providers, use personal Google sign-in, set the environment o
       "environment": [
         { "name": "AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "value": "1", "sensitive": false }
       ]
+    },
+    "antigravity4": {
+      "driver": "antigravity",
+      "displayName": "Agy 4",
+      "enabled": true,
+      "environment": [
+        { "name": "AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "value": "1", "sensitive": false }
+      ]
     }
   }
 }
 ```
 
-Check that each instance has an `antigravity-oauth-token` file in its expected directory and that `agy1 usage --json`, `agy2 usage --json` and `agy3 usage --json` return quota. Inspect quota fields and file metadata only. After the first real OAuth refresh, confirm that the shared file still resolves to the same directory from both paths and that both clients can obtain quota with the renewed login. The source for T3's hash is `resolveAntigravityInstanceDirectories`. Its environment schema is `ProviderInstanceConfig`. [T3 auth support](https://github.com/pingdotgg/t3code/blob/v0.1.13/apps/server/src/provider/antigravityAuthSupport.ts), [T3 instance schema](https://github.com/pingdotgg/t3code/blob/v0.1.13/packages/contracts/src/providerInstance.ts).
+Check that each instance has an `antigravity-oauth-token` file in its expected directory and that `agy1 usage --json`, `agy2 usage --json`, `agy3 usage --json` and `agy4 usage --json` return quota. Inspect quota fields and file metadata only. After the first real OAuth refresh, confirm that the shared file still resolves to the same directory from both paths and that both clients can obtain quota with the renewed login. The source for T3's hash is `resolveAntigravityInstanceDirectories`. Its environment schema is `ProviderInstanceConfig`. [T3 auth support](https://github.com/pingdotgg/t3code/blob/v0.1.13/apps/server/src/provider/antigravityAuthSupport.ts), [T3 instance schema](https://github.com/pingdotgg/t3code/blob/v0.1.13/packages/contracts/src/providerInstance.ts).
 
 ### Add account 5
 
@@ -78,17 +86,16 @@ The success envelope has `conversation_id`, `status: "SUCCESS"`, `response` and 
 
 ## CodexBar
 
-CodexBar 0.85.0's scoped Antigravity probe stages its own OAuth login in a temporary `HOME` and resolves `agy` on the login PATH. For the exact marker `SSH_TTY=codexbar-scoped`, `~/.local/shims/agy` preserves that home and every argument and execs `/opt/homebrew/bin/agy` with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`. Profile preparation and auto-selection are bypassed for that call. CodexBar's accounts still authenticate through CodexBar; opt-in quota refresh from an existing CLI profile is tracked in [the upstream feature request](https://github.com/steipete/CodexBar/issues/5264). [Exact 0.85.0 source](https://github.com/steipete/CodexBar/blob/v0.85.0/Sources/CodexBarCore/Providers/Antigravity/AntigravityScopedPrintFetch.swift), [local CodexBar setup](codexbar.md).
+[CodexBar 0.87.0](https://github.com/steipete/CodexBar/blob/v0.87.0/docs/antigravity.md) reads one CLI report and has retired saved Antigravity accounts. In its [private probe directory](https://github.com/steipete/CodexBar/blob/v0.87.0/Sources/CodexBarCore/Providers/Antigravity/AntigravityProviderDescriptor.swift), the `agy` shim passes `--version` straight to the CLI. For `usage --json` with CodexBar's browser guard, [the helper](../home/.local/libexec/agy/codexbar.py) calls every numbered launcher in parallel and returns the quota groups together. It labels each group and bucket by launcher so resets and visibility settings stay distinct. The [formatter](https://github.com/steipete/CodexBar/blob/v0.87.0/Sources/CodexBarCore/Providers/Antigravity/AntigravityStatusProbe.swift) strips account labels from names containing Claude or GPT, so the card uses C/G.
+
+A failed account shows unavailable. If none report quota, the probe fails and CodexBar applies its normal fallback. Check `codexbar usage --provider antigravity --json` for the numbered titles in `usage.extraRateWindows`. Set visibility per window in CodexBar. Remove this adapter when CodexBar supports separate quota reports from numbered CLI profiles.
 
 ## Verification on macOS
 
-On 2026-12-03, Homebrew `agy` 1.5.23 returned the sign-in error in an empty scratch home with `SSH_TTY=codexbar-scoped`, both with and without the force-file flag. The no-flag run selected file storage in that setup. The probe used a local proxy that rejected outbound traffic and the Keychain item's modification metadata matched before and after. Earlier runtimes can use the unlocked Keychain over SSH, as documented in agy's changelog and the T3 report. Retain the explicit flag so the intended storage is independent of that behavior. [T3 isolation report](https://github.com/pingdotgg/t3code/issues/41973).
-
-With file storage forced, 1.5.23 attempted authenticated quota requests after reading a synthetic credential from the normal CLI path, a symlink at the token file, and a symlink at the application-data directory. Replacing the token via an atomic rename through the directory symlink reached the T3 path in the fake-binary test. The scratch probes used no live OAuth refresh. The success schema above comes from T3's captured output; the signed-out 1.5.23 run did not emit a successful usage payload.
+With file storage forced, Homebrew `agy` 1.5.23 attempted authenticated quota requests after reading a synthetic credential from the normal CLI path, a symlink at the token file, and a symlink at the application-data directory. Replacing the token via an atomic rename through the directory symlink reached the T3 path in the fake-binary test. The scratch probes used no live OAuth refresh. The success schema above comes from T3's captured output; the signed-out 1.5.23 run did not emit a successful usage payload.
 
 ## Delete when
 
 | Workaround | Delete when | Upstream status on 2026-12-03 |
 | --- | --- | --- |
 | T3 per-instance `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` | The installed T3 release sets it itself for personal Google sign-in. Verify a fresh personal instance writes a file login and its quota works. | [T3 storage fix](https://github.com/pingdotgg/t3code/pull/41982) open. |
-| `SSH_TTY=codexbar-scoped` branch in the `agy` shim and matching fish guard | The installed CodexBar release sets `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` on its scoped child. Verify the child reads its staged profile before removing the branch. | The installed 0.85.0 and [upstream source checked on 2026-12-03](https://github.com/steipete/CodexBar/blob/a26ca57b518667a659d69524c473af2735069612/Sources/CodexBarCore/Providers/Antigravity/AntigravityScopedPrintFetch.swift) set the marker alone. |

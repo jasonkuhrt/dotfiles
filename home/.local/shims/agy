@@ -1,9 +1,4 @@
 #!/bin/sh
-# Delete the scoped branch when CodexBar itself forces file storage (docs/codexbar.md).
-if [ "${SSH_TTY:-}" = codexbar-scoped ]; then
-    AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 exec "${AGY_ACCOUNT_BIN:-/opt/homebrew/bin/agy}" "$@"
-fi
-
 # Embedded hosts (such as T3 Code) run `acp` or pass explicit profile env vars/flags;
 # keep their HOME and profile isolation untouched.
 if [ "${1:-}" = acp ] || [ -n "${AGY_ACP_FORCE_FILE_STORAGE:-}${GEMINI_HOME:-}${ANTIGRAVITY_GEMINI_DIR:-}${ANTIGRAVITY_APP_DATA_DIR:-}" ]; then
@@ -16,5 +11,17 @@ for arg in "$@"; do
             ;;
     esac
 done
+
+# CodexBar runs both probes in its private working directory (docs/codexbar.md).
+case "${PWD##*/}" in
+    codexbar-agy-usage-*)
+        if [ "$#" = 1 ] && [ "$1" = --version ]; then
+            exec "${AGY_ACCOUNT_BIN:-/opt/homebrew/bin/agy}" "$@"
+        fi
+        if [ "$#" = 2 ] && [ "$1" = usage ] && [ "$2" = --json ] && [ "${BROWSER:-}" -ef ./open ]; then
+            exec /usr/bin/python3 -I "$HOME/.local/libexec/agy/codexbar.py"
+        fi
+        ;;
+esac
 
 HOME="${AGY_ACCOUNT_HOME:-$HOME}" exec fish -c 'agy $argv' -- "$@"

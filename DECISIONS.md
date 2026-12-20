@@ -179,20 +179,21 @@ required by `lead`. Other sessions rely on the summary and any records their own
 - Drop the Compact Instructions once Claude Code's own summary prompt keeps identifiers, in-flight signals
   and record paths.
 
-**T3 Code, 2026-12-14**
+**T3 Code, 2026-12-19**
 
-Jason chose twice the default GPT-6.3 Astra window for the Codex2 provider in T3 Code.
-Its launch arguments supply `-c model_context_window=544000`. The shared Codex configuration
-and the automatic compaction fraction stay at their defaults. The override follows the
-provider across models, subject to each model's maximum.
+Both Codex1 and Codex2 pass `-c model_context_window=872000` at launch. This is
+[GPT-6.3 Astra's maximum in Codex](https://learn.chatgpt.com/docs/models).
+Each model's own maximum still applies. The shared Codex configuration stays unchanged.
 
-In a long design session, five recent compactions each left about 124k tokens in use.
-At the [272k default](https://learn.chatgpt.com/docs/models), that left about 121k tokens
-before the next [90% threshold](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/protocol/src/openai_models.rs#L587-L598).
-At 544k the same retained context leaves about 366k. Longer requests can consume more
-[usage allowance](https://learn.chatgpt.com/docs/pricing). Return to the model default
-when it provides that headroom on its own, or if the added usage or latency outweighs
-the benefit of fewer interruptions.
+At Astra's 272,000-token default, an audit on Codex1 crossed the 244,800-token
+threshold during its first turn and spent over three minutes compacting. The earlier
+544,000-token override applied only to Codex2. Both providers now have room for
+784,800 tokens before [automatic compaction at 90%](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/protocol/src/openai_models.rs#L618-L629).
+
+Longer requests can consume more [usage allowance](https://learn.chatgpt.com/docs/pricing).
+Return to the default when it offers the same headroom or when extra usage or latency
+outweighs the benefit of fewer interruptions. Changing launch arguments in T3 Code
+0.1.16 reloaded the shared provider and interrupted all three active turns.
 
 **Sources:**
 - [Claude Code model configuration](https://code.claude.com/docs/en/model-config) ("default auto-compact

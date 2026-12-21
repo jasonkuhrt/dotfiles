@@ -144,9 +144,9 @@ so it can be dropped when upstream fills it.
 
 **Context:**
 An overnight lead in Claude Code (Fable 5.2, 1M-token window) reached 796k tokens, and Jason compacted it
-by hand twice. Claude Code compacts on its own at about 967k on native-1M models (Fable, Opus 4.7 and
-later), and Codex at 90% of a model's window (450k for GPT-6.1 Sol's 500k). A lower Claude Code window,
-400k, was weighed on 2026-11-10 and not taken.
+by hand twice. Claude Code then compacted on its own at about 967k on native-1M models (Fable, Opus 4.7
+and later; lower since, see 2026-12-21 below), and Codex at 90% of a model's window (450k for GPT-6.1
+Sol's 500k). A lower Claude Code window, 400k, was weighed on 2026-11-10 and not taken.
 
 **Decision:**
 Keep each harness's own threshold. Keep the Compact Instructions in `home/.agents/AGENTS.md` to guide
@@ -194,6 +194,23 @@ Longer requests can consume more [usage allowance](https://learn.chatgpt.com/doc
 Return to the default when it offers the same headroom or when extra usage or latency
 outweighs the benefit of fewer interruptions. Changing launch arguments in T3 Code
 0.1.16 reloaded the shared provider and interrupted all three active turns.
+
+**Claude 2 in T3 Code, 2026-12-21**
+
+Claude Code no longer compacts near 967k by default. Version 2.1.353 carries the notice that `auto`
+"now autocompacts near {size} tokens instead of 1m to lower the cost of long sessions". Five automatic
+compactions on Opus 5.6 that day fired between 369k and 473k tokens.
+
+T3 Code's Claude 2 provider sets **Auto-compact after** (`autoCompactWindow`) to `1000000`, so its
+threads can use the model's whole window. The value is fewer interruptions and fewer summaries: one
+compaction took 57 seconds and cut a thread from 369k to 70k tokens. The cost is more tokens per request
+in long threads; the 400k comparison above sizes it for one night. No gain in answers has been measured.
+Claude Code outside T3 Code, and T3 Code's other Claude providers, stay on `auto`.
+
+T3 Code's idle compaction ("Before the cache expires") is a separate setting and still applies.
+
+Return to `auto` when its threshold is back near the full window, when extra usage or latency outweighs
+fewer interruptions, or when the window research above favors a smaller window.
 
 **Sources:**
 - [Claude Code model configuration](https://code.claude.com/docs/en/model-config) ("default auto-compact

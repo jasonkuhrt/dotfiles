@@ -17,7 +17,8 @@ MeOS runs `meos-sys-clean` at 04:30 every day (launchd
 50 GB free (`com.jasonkuhrt.meos-sys-clean-short`, `run --when-short`): on
 2026-11-08 Go's cache grew from nothing to 77 GB between one morning's run and
 midnight. The daily clean's thresholds and step order live in `POLICY` and
-`steps()` in `~/meos/.machinery/code/lib/sys-clean/clean.ts`.
+`steps()` in `~/projects/jasonkuhrt/mac-ops/src/sys-clean/clean.ts` (consumed by
+`~/meos/.machinery/code/lib/sys-clean/`).
 
 - Run it now: `just sys-clean` in `~/meos`. One run at a time; a second fails at once.
 - Log: `~/Library/Logs/meos-sys-clean/run.log`, one line per step with what it freed.
@@ -154,9 +155,24 @@ The order matters: processes hold worktrees open, so they go first.
      aren't lost): mount with `clove path <name>` or remove clean merged ones
      with `clove rm <name>` and `clove trash empty`.
    - A reference head the daily clean couldn't save or remove (its log says
-     `failed:`): fix the step in `~/meos/.machinery/code/lib/sys-clean/` and
-     run it again. Never leave a head that could be saved and removed, and
+     `failed:`): fix the step in `~/projects/jasonkuhrt/mac-ops/src/sys-clean/`
+     and run it again. Never leave a head that could be saved and removed, and
      never defer one because disk isn't short.
+   - Non-git scratch and dated umbrella folders under `~/repo-references` (such
+     as `mktemp` `*.XXXXXX` evidence dirs or multi-clone dated folders that
+     `referenceClones` skips because they have no top-level `.git`): verify no
+     unpreserved local work inside, then remove.
+   - Abandoned alternate `$HOME` directories (`~/.agy-*`, etc.) whose hidden
+     `Library/Caches/` (such as a 20 GB `go-build` cache) bypass `clean.ts`:
+     verify no running process uses them before removing.
+   - Legacy Codex worktrees under `~/.codex/worktrees/` (outside
+     `worktreeRepositories`): verify clean and pushed (`git status`, `git log
+     --branches --not --remotes`) before removing; preserve any unpushed work
+     first.
+   - Bloated `~/.cache/heartbeat/local/Local-mysql-*` data directories and old
+     `~/.codex/worktree-cleanup/ignored-archives`: reset an idle local test DB
+     only when its `leases/` has no live PIDs; flag old ignored-archives when
+     disk is short.
    - Other repositories with many worktrees: the `git-cleanup` skill.
 5. **Background apps.** These are helpers using more than 10% CPU with nothing
    visible to show for it, such as updater agents. Quitting an app is his to do: name it.
@@ -164,8 +180,9 @@ The order matters: processes hold worktrees open, so they go first.
 Jason's data, never deleted; name it with its size when disk is short:
 Steam and CrossOver games (Death Stranding is 72 GB), OrbStack's Docker data (pruning needs OrbStack
 running), pre-upgrade copies under `~/.local/state/tooling-upgrades/`,
-`~/.local/state/msgvault-backups`, Claude and Codex transcripts
-(`~/.claude/projects`, `~/.codex/archived_sessions`), Downloads and Pictures.
+`~/.local/state/msgvault-backups`, Claude, Codex, and T3/Antigravity transcripts
+(`~/.claude/projects`, `~/.codex/archived_sessions`, `~/.t3/userdata/providers`,
+`~/.t3/userdata/statev2.sqlite`), Downloads and Pictures.
 
 Already settled, and not to be raised again:
 

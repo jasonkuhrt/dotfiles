@@ -372,7 +372,8 @@ and an explicit setting adds nothing.
 ## Decision 15: Claude Code Starts on Opus
 
 Amended by Decision 21 on 2026-12-15: default `effortLevel` and
-`claude-opus-5-5` `maxEffortLevel` are set to `high`.
+`claude-opus-5-5` `maxEffortLevel` are set to `high`. Amended by Decision 27
+on 2026-12-21: the pins name `claude-opus-5-6`.
 
 **Context**
 
@@ -631,6 +632,9 @@ sentence that scopes it from `home/.agents/AGENTS.md` and Heartbeat's
 
 ## Decision 21: Cap Claude Opus at `high` Effort and Exclude It from Reviews
 
+Amended by Decision 27 on 2026-12-21: Opus 5.6 runs at `xhigh` in sessions
+Jason starts. The `claude-opus-5-5` cap stays.
+
 **Context**
 
 Claude Code 2.1.323 permits `xhigh`, `max` and `ultrathink` on `claude-opus-5-5`.
@@ -842,3 +846,44 @@ Revisit when betterleaks v2 is the Homebrew release.
 
 - [Pre-push scanner](.git-hooks/pre-push.d/10-gitleaks.sh), [configuration](.gitleaks.toml)
   and [migration task](tasks.md).
+
+## Decision 27: Opus 5.6 Is the Default, at `xhigh` in Jason's Chats
+
+**Context**
+
+Opus 5.6 replaces 5.5, which Decision 21 names as a reason to revisit its cap.
+Claude Code recommends starting 5.6 at `medium`, its default, and says effort
+levels don't carry over between models. Decision 21's cap was keyed to
+`claude-opus-5-5`, so 5.6 had none.
+
+**Decision**
+
+In `home/.claude/settings.json.merge` and live `~/.claude/settings.json`, set
+`model` and `CLAUDE_CODE_SUBAGENT_MODEL` to `claude-opus-5-6`, and set
+`modelSettings["claude-opus-5-6"]` to `xhigh` for both `effortLevel` and
+`maxEffortLevel`. `CLAUDE_CODE_SUBAGENT_EFFORT` stays `high`.
+
+**Value and cost**
+
+- Value: a chat Jason steers is work he judged worth his own time, so it gets
+  the deeper effort without a manual change. He lowers it by hand for errands.
+- Cost: more Claude quota and longer turns than `medium` or `high`. The size is
+  not measured.
+- Cost: the cap no longer stops an agent from launching 5.6 at `xhigh`. A
+  `claude -p` launch without `--effort` also gets `xhigh`. The Workflow Rules
+  and `use-workers` limit those launches; the settings don't.
+- T3 Code sends its own effort with each thread, so this setting governs the
+  terminal and the desktop app.
+
+**Revisit**
+
+Return to the vendor's default when Opus 5.6 at `medium` gives answers Jason
+finds as good in his own chats, or when the weekly Claude limit is reached
+because of these chats. Decide again when a newer Opus replaces 5.6.
+
+**Sources**
+
+- Jason's ruling of 2026-12-21, quoted in the commit that adds this decision.
+- [Getting the most out of Opus 5.6](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/),
+  read 2026-12-21.
+- T3 Code's stored thread options for `claude-opus-5-6`, read 2026-12-21.

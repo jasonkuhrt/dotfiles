@@ -56,14 +56,13 @@ launch and reconciliation.
 | Jev    | Typed judgments over supplied evidence                            | TypeSafe quota; supplied state, no conversation                  | `typesafe` (`typesafe-ai`)                                        |
 | Sonnet | Only when indicated: fully briefed work, easy app steering        | Claude quota; fresh context and result checking                  | Claude app or Agent tool                                          |
 | OpenAI worker | Fully briefed work, bulk reads, mechanical edits and reviews | OpenAI quota; fresh context and result checking | Configured model and effort |
-| Opus   | Non-review work: chat context, taste, design and implementation (never for reviews, never above `high` effort; Workflow Rules) | Claude quota; an inheriting fork can reuse context               | Lead or Claude session/Agent tool, using the available Opus model at `high` effort |
-| Astra  | Reasoning worker or reviewer only when Jason names Astra for the work (Workflow Rules) | OpenAI quota; fresh context and result checking | `gpt-6-astra` |
+| Opus   | Non-review work: chat context, taste, design and implementation (reviews and effort above `high` only as Workflow Rules allow) | Claude quota; an inheriting fork can reuse context               | Lead or Claude session/Agent tool, using the available Opus model at `high` effort |
 | Fable  | Claude worker or reviewer only when Jason names Fable for the work or his project roster's role gives it (Workflow Rules) | Claude quota; app or CLI session | Use an enabled Claude route offering the requested model id (Workflow Rules). From Codex, use `fable-review` for a review. |
 
 How it launches depends on where the lead runs; see
-[Where you run](#where-you-run). `gate-peer-review` owns whether existing
-review is sufficient and what needs review; the repository's `review`
-skill owns criteria. This skill supplies launch and result mechanics.
+[Where you run](#where-you-run). The repository's `peer-review` skill, when it
+has one, owns whether existing review is sufficient and what needs review; its
+`review` skill owns criteria. This skill supplies launch and result mechanics.
 The lead is the session steering the work, Claude or Codex; a worker's
 assignment determines its role, not its harness.
 
@@ -95,7 +94,7 @@ assignment determines its role, not its harness.
    checking costs about as much as doing, handing off saves nothing.
 7. **Quota and its windows.** Read Claude's percent used per window and
    reset times from desktop `get_usage` when available; state unavailable
-   readings. The OpenAI worker and Astra spend OpenAI quota; Jev spends TypeSafe's. Every
+   readings. The OpenAI worker spends OpenAI quota; Jev spends TypeSafe's. Every
    window resets: near a cap, that pool is best reserved for what nothing
    else can do; work nobody waits on can wait for a reset, while room near
    reset can be cheap. Compute available readings rather than guessing.
@@ -104,7 +103,7 @@ assignment determines its role, not its harness.
    lives in. The global Workflow Rules own this; [Workers in one
    checkout](#workers-in-one-checkout) has what each brief says.
 9. **Effort.** Opus and the OpenAI worker keep their defaults unless a
-   different allowed effort is indicated (Opus never runs above `high`, Workflow
+   different allowed effort is indicated (Opus above `high` only as Workflow
    Rules). For another engine indicated without
    one, weigh the reasoning the work needs: extra effort costs more and is
    wasted on mechanical work. Pass the chosen effort where supported.
@@ -179,12 +178,12 @@ Launch each worker with the first-class agent feature of the place the lead
 runs in: the one that lets the lead steer it and the user see it. In the
 Claude desktop app, the app launches a `sonnet` one. `sonnet`, in the table and in the launch
 sections below, stands for any Claude model: for Opus at `high`, pass `opus`
-(`claude-opus-5-5` in the app) and `high` where they give Sonnet's. Elsewhere
+(`claude-opus-5-6` in the app) and `high` where they give Sonnet's. Elsewhere
 on a Mac, a worker on the lead's own
 harness is that harness's sub-agent, and a worker on the other harness runs
 as that harness's CLI in a subprocess:
 
-| Where the lead runs                                  | `sonnet`                        | `astra`, `openai-worker`         |
+| Where the lead runs                                  | `sonnet`                        | `openai-worker`                  |
 | ---------------------------------------------------- | ------------------------------- | ------------------------ |
 | The Claude desktop app, as a Claude lead             | an app session: `start_session` | subprocess: `codex exec` |
 | A Mac terminal, as a Claude lead                     | sub-agent: the Agent tool       | subprocess: `codex exec` |
@@ -226,10 +225,10 @@ over the generic Claude worker routes here.
 
 ## Launching from a Codex lead on a Mac
 
-- **`astra`, `openai-worker`:** Codex's `spawn_agent`, with
+- **`openai-worker`:** Codex's `spawn_agent`, with
   its model override set to the worker's model, its effort where the tool
   takes one (the indicated effort, otherwise the OpenAI worker's configured
-  effort or the weighed effort for Astra), and `fork_turns: "none"`, since the brief carries what it
+  effort), and `fork_turns: "none"`, since the brief carries what it
   needs. When the work needs the chat's context, a full-history fork
   (`fork_turns: "all"`) is an option; set the chosen model and effort in the
   spawn where the tool exposes those overrides. Its final answer comes back to you when it finishes; correct it with
@@ -308,7 +307,7 @@ over the generic Claude worker routes here.
 - To correct a run, send it the correction with `SendMessage`. It keeps its
   context.
 
-## Launching `astra` and `openai-worker` with `codex exec`
+## Launching `openai-worker` with `codex exec`
 
 A Claude lead on a Mac launches them this way, and so does a Codex lead whose
 `spawn_agent` can't take the model.
@@ -325,8 +324,7 @@ codex exec -C <dir> --skip-git-repo-check --sandbox danger-full-access \
 
 Read `worker_model` and `worker_effort` from `~/.agents/openai-worker.json`.
 Use those values for `<model>` and `<effort>` when launching `openai-worker`,
-with an allowed effort override when indicated. For `astra`, use
-`gpt-6-astra` and the indicated or weighed effort. `<name>` is the worker's
+with an allowed effort override when indicated. `<name>` is the worker's
 name. The two `agents.default_subagent_*` flags use the configured OpenAI
 worker for Codex subagents whose launch omits a model and effort.
 
@@ -365,7 +363,7 @@ worker for Codex subagents whose launch omits a model and effort.
   reason to investigate, not proof of the run's action.
 - A review is a `codex exec` whose prompt names the base to diff
   against and has the worker read the change through the repository's
-  `review` skill at `small`, when the repository has one (`gate-peer-review`,
+  `review` skill at `small`, when the repository has one (`peer-review`,
   "The reviewer"). Without one,
   `codex exec review --base origin/develop` with the same `-c` flags and
   `-c 'sandbox_mode="danger-full-access"'` reviews a

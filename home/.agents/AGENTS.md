@@ -11,6 +11,7 @@ A mode is on or off by its line below. Jason flips it with its fish command, whi
 While it is on, no agent starts or resumes another agent run until Jason says yes to that run in the chat. A run is a subagent, fork, worker, reviewer, review panel, design partner, delegated task, Workflow, or a `codex exec` or `claude -p` run. This overrides every rule and skill that starts one on its own, reviews included.
 
 - A yes covers the one run it names. Jason's own message asking for a run ("review it with Fable", "use workers", `/use-workers`) is that yes. A skill he invokes that starts runs on its own is not.
+- Company automation that uses none of Jason's subscription quota, such as Heartbeat's Pullfrog PR review, needs no approval under this mode. A run that draws on his quota still needs his yes, whoever pays.
 - Ask in one line: the run's purpose, its model and effort, and what you do meanwhile. Keep working on everything that doesn't wait on it.
 - When Jason declines a review a rule requires, the work goes ahead without it, and the commit or reply says the review was skipped.
 

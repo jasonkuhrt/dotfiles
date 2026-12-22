@@ -332,6 +332,8 @@ Rules"; `use-workers` and `review-2-independent` hold the launches).
 
 ## Decision 14: GPT-6.2 Sol at xhigh as the OpenAI Worker
 
+Amended by Decision 28 on 2026-12-21: the pair names GPT-6.3 Astra, and Sol is out.
+
 **Context**
 
 Decision 11 pinned the OpenAI worker until a newer Sol became available.
@@ -887,3 +889,36 @@ because of these chats. Decide again when a newer Opus replaces 5.6.
 - [Getting the most out of Opus 5.6](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/),
   read 2026-12-21.
 - T3 Code's stored thread options for `claude-opus-5-6`, read 2026-12-21.
+
+## Decision 28: GPT-6.3 Astra Is the Only OpenAI Model Until GPT-6.3 Sol
+
+**Context**
+
+Decision 14 made GPT-6.2 Sol the OpenAI worker. Codex 0.179.0 lists GPT-6.3
+Astra first and has no GPT-6.3 Sol. Jason's Codex config and T3 Code already
+default to GPT-6.3 Astra.
+
+**Decision**
+
+[The OpenAI worker config](home/.agents/openai-worker.json) and Zed's default
+model name `gpt-6.3-astra`. Effort stays `xhigh`, which is also Codex's
+configured effort. `use-workers`, `review-2-independent` and `claudex` read the
+config, so they follow it. GPT-6.2 Sol runs nowhere, fallbacks included.
+
+**Value and cost**
+
+- Value: Jason's choice of model for his own and delegated OpenAI work, with
+  one model across Codex, T3 Code, Zed and delegated runs.
+- Cost: Astra's usage against the OpenAI limit compared with Sol's is not
+  measured.
+- Cost: Astra's default context window is 272,000 tokens against Sol's 500,000.
+  Codex's config raises it to 872,000 (Decision 10); the other routes don't.
+
+**Revisit**
+
+Decide again when Codex lists GPT-6.3 Sol.
+
+**Sources**
+
+- Jason's ruling of 2026-12-21, quoted in the commit that adds this decision.
+- `codex debug models` on Codex 0.179.0, read 2026-12-21.

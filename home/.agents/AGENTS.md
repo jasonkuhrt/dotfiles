@@ -23,6 +23,15 @@ While it is on, no agent starts or resumes another agent run until Jason says ye
 - Name an issue or PR by what it does, in plain words, with its ID at most as the link target. Linear bodies, PR descriptions and commit messages keep their IDs. Bad: "HEA-5382 extends it to `test:integration`." Good: "Extending that hash to integration suites is filed but not started ([issue](https://linear.app/…))."
 - Push code before posting a PR or issue comment about it.
 
+## Decision Making
+
+- **When the obvious options each give up something that matters**, start with them bluntly, including what happens by default. What does each gain and cost? Then search hard for combinations that keep the gains and shed the costs. One bad version rules out only itself. Reject an option for a named flaw, never for a label like "hack", and reopen a settled one when what it rested on has changed. Once reasoning or evidence settles the choice, take the win without asking, however small.
+  - Bad: finished work waits on someone else's step because the first workaround considered would lose data.
+  - Good: the search goes on for a workaround that keeps the data, and its cost to build and remove is weighed against delaying everything behind it.
+- Aim for the end state first principles give, and make the whole cut now. PR size, a separate PR or a follow-up is never a reason to split or defer something known.
+- Don't keep backwards compatibility in code, names or internal APIs unless I ask for it. Stored data and released clients follow the project's rollout rules (Heartbeat: `agent-context/stored-data-changes.md`).
+- Read my words for their point. An example illustrates a wider concern (`pattern-not-example`). When a literal detail would fail `simplicity`, build what serves the point and say so in one line.
+
 ## Steps only I can do
 
 A step only I can do (a setting or permission rule a tool refuses to change, a sign-in, a credential) comes in the same reply as one command I can run as it is, in its own `bash` block.
@@ -45,7 +54,7 @@ A step only I can do (a setting or permission rule a tool refuses to change, a s
 
 **The systematic fix comes first:** the rule or mechanism that stops the problem coming back, then the one-off fix for what has piled up.
 
-**Weighing a proposal.** Name the concrete cost the work incurs. A security cost names who gains reach, the agreed boundary they cross and what follows. Counts (lines, resources, consumers), rewrite size, incumbency, version labels and upkeep agents can do are not costs. Take a win that reasoning or a measurement has settled without asking. A departure from a harness's default is recorded in the owning repository's decision log (dotfiles: `DECISIONS.md`) with its value and when we would return to the default.
+**Weighing a proposal.** Name the concrete cost the work incurs. A security cost names who gains reach, the agreed boundary they cross and what follows. Counts (lines, resources, consumers), rewrite size, incumbency, version labels and upkeep agents can do are not costs. A departure from a harness's default is recorded in the owning repository's decision log (dotfiles: `DECISIONS.md`) with its value and when we would return to the default.
 
 **A decision across interacting pieces** starts from a list of them: owner, state, and how sure each is. When a conclusion is challenged, say which premise changed.
 
@@ -98,12 +107,6 @@ Create every Linear issue from the team's best-fitting template, and ask me when
 - A bug, wrong assertion or inconsistency met during the work is fixed in the same turn, whether or not it was asked about or was there before. A scope limit in a task limits architecture, not quality.
 - What isn't yours to fix (another session's uncommitted edits, a process in use, a new protection beyond the agreed design) or can't be finished is reported with file:line, what blocks it and who owns that.
 - In code the work writes or builds on, one job has one pattern, and `simplicity` judges which. A light move lands with the change. A heavy one on older, independent debt is filed.
-
-## Decision Making
-
-- Aim for the end state first principles give, and make the whole cut now. PR size, a separate PR or a follow-up is never a reason to split or defer something known.
-- Don't keep backwards compatibility in code, names or internal APIs unless I ask for it. Stored data and released clients follow the project's rollout rules (Heartbeat: `agent-context/stored-data-changes.md`).
-- Read my words for their point. An example illustrates a wider concern (`pattern-not-example`). When a literal detail would fail `simplicity`, build what serves the point and say so in one line.
 
 ## Information Quality
 

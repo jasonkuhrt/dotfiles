@@ -131,6 +131,7 @@
     "skill-creator@claude-plugins-official": false,
     "tsgo-lsp@jasonkuhrt": false,
     "linear@claude-plugins-official": true,
+    "vercel@claude-plugins-official": false,
     "diagram-design@diagram-design": true
   },
   "extraKnownMarketplaces": {

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { meaningfulLocalActivity } from './activity.mjs';
 import {
   cloveCloneFromLockReason,
+  cloveCloneState,
   git,
   hasWorktrunk,
   listWorktreeEntries,
@@ -442,6 +443,7 @@ const decideBranch = ({
   isMain,
   requiresReview,
   unmountedClove,
+  waitingClove,
   pr,
   old,
   ageDays,
@@ -468,6 +470,19 @@ const decideBranch = ({
       rule: 'unmounted_clove_clone',
       reason: `Clove clone ${unmountedClove.clone} is unmounted; mount it with \`clove path ${unmountedClove.clone}\` before cleanup so local state can be inspected.`,
     };
+  }
+  if (waitingClove) {
+    return waitingClove.status === 'queued'
+      ? {
+          decision: 'keep',
+          rule: 'clove_removal_queued',
+          reason: `clove removes clone ${waitingClove.clone} once nothing uses it; \`clove ps ${waitingClove.clone}\` names what does.`,
+        }
+      : {
+          decision: 'keep',
+          rule: 'clove_clone_in_creation',
+          reason: `clove is still creating clone ${waitingClove.clone}.`,
+        };
   }
   if (pr?.state === 'MERGED' || pr?.state === 'CLOSED') {
     return {
@@ -712,6 +727,12 @@ export async function inventory(repo, options = {}) {
     const clone = cloveCloneFromLockReason(entry.locked);
     if (clone) cloveCloneByPath.set(entry.path, clone);
   }
+  const waitingCloveByPath = new Map();
+  for (const [worktreePath, clone] of cloveCloneByPath) {
+    const { status } = await cloveCloneState(mainPath, clone);
+    if (status === 'queued' || status === 'creating')
+      waitingCloveByPath.set(worktreePath, { clone, status });
+  }
   const vanishedWorktrees = new Set(activity.vanishedWorktrees);
   const unmountedCloveByBranch = new Map();
   const liveWorktreeRows = worktreeRows.filter((row) => {
@@ -741,6 +762,8 @@ export async function inventory(repo, options = {}) {
       rows.some((item) => item.worktree.main) || row.branch === mainRow.branch;
     const requiresReview = reviewMarkers.get(row.branch) === true;
     const unmountedClove = unmountedCloveByBranch.get(row.branch) ?? null;
+    const waitingClove =
+      paths.map((item) => waitingCloveByPath.get(item)).find(Boolean) ?? null;
     const { pr, armedPr } = selectPullRequests(
       prSource.pullRequests,
       repository,
@@ -780,6 +803,7 @@ export async function inventory(repo, options = {}) {
         isMain,
         requiresReview,
         unmountedClove,
+        waitingClove,
         pr,
         old: activityAt !== null && Date.parse(activityAt) < cutoff.getTime(),
         ageDays,

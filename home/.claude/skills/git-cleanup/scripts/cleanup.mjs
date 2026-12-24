@@ -249,6 +249,8 @@ export async function savePlan(plan, file) {
   });
 }
 
+// The phase the target ends in: `removed`, or `removal_queued` when clove takes
+// the checkout once nothing uses it. The local branch then goes in a later run.
 async function removePreservedSource(repo, target, record) {
   const expected = target.path ? [target.path] : [];
   const checkouts = await checkoutPathsForBranch(repo, target.branch);
@@ -285,7 +287,8 @@ async function removePreservedSource(repo, target, record) {
   await verifyPreservation(repo, record, { sourceRemoved });
   if (target.path && !sourceRemoved) {
     // Code dirt was committed; an unexpected new code edit makes removal refuse.
-    await removeWorktree(repo, target.branch, target.path);
+    const removal = await removeWorktree(repo, target.branch, target.path);
+    if (removal === 'queued') return 'removal_queued';
   }
   if ((await checkoutPathsForBranch(repo, target.branch)).length)
     throw new Error(
@@ -323,6 +326,7 @@ async function removePreservedSource(repo, target, record) {
       if (error.code !== 'ENOENT') throw error;
     }
   }
+  return 'removed';
 }
 
 async function retrySnapshot(repo, worktreePath) {
@@ -839,8 +843,11 @@ export async function applyPlan(plan, options = {}) {
       });
       entry.phase = 'preserved';
       await writeJson(journalFile, journal);
-      await removePreservedSource(fresh.mainPath, target, record);
-      entry.phase = 'removed';
+      entry.phase = await removePreservedSource(
+        fresh.mainPath,
+        target,
+        record,
+      );
     } catch (error) {
       entry.phase = 'repair_required';
       entry.error = error.message;
@@ -1050,12 +1057,11 @@ export async function resumeJournal(journalFile, options = {}) {
             )
           : false;
         if (!checkouts.length && !exists && (target.path || !current)) {
-          await removePreservedSource(
+          entry.phase = await removePreservedSource(
             fresh.mainPath,
             target,
             entry.preservation,
           );
-          entry.phase = 'removed';
           delete entry.error;
           await writeJson(journalFile, journal);
           continue;
@@ -1165,8 +1171,11 @@ export async function resumeJournal(journalFile, options = {}) {
       });
       entry.phase = 'preserved';
       await writeJson(journalFile, journal);
-      await removePreservedSource(fresh.mainPath, target, entry.preservation);
-      entry.phase = 'removed';
+      entry.phase = await removePreservedSource(
+        fresh.mainPath,
+        target,
+        entry.preservation,
+      );
       delete entry.error;
     } catch (error) {
       entry.phase = 'repair_required';

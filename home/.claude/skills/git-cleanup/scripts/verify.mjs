@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* oxlint-disable typescript/no-confusing-void-expression -- in plain JS, `applyPlan`'s inferred result types `records.find(…)` as void; the records are real objects. */
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -2731,6 +2732,10 @@ try {
     await verifyDryRun(root, checks);
     await verifyRetainedExternalLinks(root, checks);
     console.log(JSON.stringify({ passed: checks.length, checks }, null, 2));
+  } else if (process.argv.includes('--clove-only')) {
+    await verifyCloveWorktrees(root, checks);
+    if (process.platform === 'darwin') await verifyStuckClones(root, checks);
+    console.log(JSON.stringify({ passed: checks.length, checks }, null, 2));
   } else if (process.argv.includes('--session-objects-only')) {
     await verifySessionObjectHashes();
     console.log(JSON.stringify({ passed: checks.length, checks }, null, 2));
@@ -4224,6 +4229,7 @@ exit 0
     await verifyArmedPrPreservation(root, checks);
     await verifyPreservationHazards(root, checks);
     await verifyCloveWorktrees(root, checks);
+    if (process.platform === 'darwin') await verifyStuckClones(root, checks);
     await verifyCliEntrypoint(root, checks);
     await verifyInternalSessionTargets(base);
     await verifySessionObjectHashes();
@@ -4391,5 +4397,164 @@ execFileSync('git', ['-C', targetRepo, 'worktree', 'remove', ${JSON.stringify(mo
   }
   checks.push(
     'mounted clove-locked worktrees remove via clove remove --keep-branch --no-teardown --keep-forks and unmounted clove clones stay retained instead of failing ownership checks',
+  );
+}
+
+// Clones clove cannot remove yet, or at all. Each hourly run used to preserve
+// them again, push one more archive ref and fail.
+async function verifyStuckClones(rootPath, checks) {
+  const fixtureRoot = path.join(await fs.realpath(rootPath), 'stuck-clones');
+  const repo = path.join(fixtureRoot, 'repo');
+  const remote = path.join(fixtureRoot, 'origin.git');
+  const fakeBin = path.join(fixtureRoot, 'bin');
+  const cloveHome = path.join(fixtureRoot, 'clove-home');
+  const state = path.join(cloveHome, 'repos', 'repo-1');
+  const logFile = path.join(fixtureRoot, 'calls.log');
+  await fs.mkdir(fakeBin, { recursive: true });
+  await fs.mkdir(path.join(state, 'clones'), { recursive: true });
+  await run('git', ['init', '--bare', remote]);
+  await run('git', ['init', '-b', 'develop', repo]);
+  await git(repo, ['config', 'user.name', 'Fixture']);
+  await git(repo, ['config', 'user.email', 'fixture@example.com']);
+  await git(repo, ['remote', 'add', 'origin', remote]);
+  await fs.writeFile(path.join(repo, 'base.txt'), 'base\n');
+  await git(repo, ['add', 'base.txt']);
+  await commit(repo, 'initial', oldEnv);
+  await git(repo, ['push', '-u', 'origin', 'develop']);
+  await fs.writeFile(
+    path.join(state, 'repo.json'),
+    JSON.stringify({ root: repo }),
+  );
+
+  const names = ['queued', 'busy', 'half', 'half-open', 'creating'];
+  const mountOf = (name) => path.join(fixtureRoot, 'clones', name);
+  const checkoutOf = (name) => path.join(mountOf(name), 'repo');
+  const stateOf = (name) => path.join(state, 'clones', name);
+  for (const name of names) {
+    await fs.mkdir(mountOf(name), { recursive: true });
+    await fs.mkdir(stateOf(name));
+    await git(repo, ['worktree', 'add', '-b', name, checkoutOf(name)]);
+    await git(repo, [
+      'worktree',
+      'lock',
+      '--reason',
+      `clove clone: remove it with \`clove rm ${name}\` (git can't unmount or delete its disk image)`,
+      checkoutOf(name),
+    ]);
+  }
+  for (const name of ['queued', 'busy'])
+    await fs.writeFile(path.join(stateOf(name), 'meta.json'), '{}');
+  await fs.writeFile(
+    path.join(stateOf('queued'), 'remove-when-free.json'),
+    '{}',
+  );
+  for (const name of ['half', 'half-open', 'creating'])
+    await fs.writeFile(path.join(stateOf(name), 'creating.lock'), '');
+
+  // This clove defers every removal, as it does while a process has a clone open.
+  await fs.writeFile(
+    path.join(fakeBin, 'clove'),
+    `#!/usr/bin/env node
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(logFile)}, 'clove ' + args.at(-1) + '\\n');
+fs.writeFileSync(${JSON.stringify(path.join(state, 'clones'))} + '/' + args.at(-1) + '/remove-when-free.json', '{}');
+`,
+    { mode: 0o755 },
+  );
+  await fs.writeFile(
+    path.join(fakeBin, 'hdiutil'),
+    `#!/usr/bin/env node
+const fs = require('node:fs');
+const mount = process.argv.at(-1);
+fs.appendFileSync(${JSON.stringify(logFile)}, 'hdiutil ' + process.argv.slice(2).join(' ') + '\\n');
+if (mount.endsWith('/half-open')) {
+  console.error('hdiutil: couldn\\'t eject: Resource busy');
+  process.exit(16);
+}
+fs.rmSync(mount + '/repo', { recursive: true });
+`,
+    { mode: 0o755 },
+  );
+
+  const prEvidence = {
+    repository: identity,
+    pullRequests: names.map((name, index) => ({
+      number: 920 + index,
+      state: 'MERGED',
+      createdAt: '2026-09-01T00:00:00Z',
+      updatedAt: '2026-09-01T00:00:00Z',
+      headRefName: name,
+      head: { ref: name, repo: { full_name: identity.nameWithOwner } },
+      base: { repo: { full_name: identity.nameWithOwner } },
+    })),
+  };
+  const options = {
+    remote: 'origin',
+    prEvidence,
+    activityStateRoot: path.join(fixtureRoot, 'activity'),
+  };
+  const previous = { PATH: process.env.PATH, CLOVE_HOME: process.env.CLOVE_HOME };
+  process.env.PATH = `${fakeBin}${path.delimiter}${previous.PATH ?? ''}`;
+  process.env.CLOVE_HOME = cloveHome;
+  // A \`clove new\` at work holds this lock until it writes meta.json.
+  const creator = spawn('lockf', [
+    '-k',
+    path.join(stateOf('creating'), 'creating.lock'),
+    'sh',
+    '-c',
+    'echo held; cat',
+  ]);
+  try {
+    await new Promise((resolve) => creator.stdout.once('data', resolve));
+    const plan = await inventory(repo, options);
+    assert.equal(row(plan, 'queued').rule, 'clove_removal_queued');
+    assert.equal(row(plan, 'creating').rule, 'clove_clone_in_creation');
+    for (const name of ['busy', 'half', 'half-open'])
+      assert.equal(row(plan, name).decision, 'remove_after_preservation');
+
+    const result = await applyPlan(plan, {
+      ...options,
+      journalFile: path.join(fixtureRoot, 'stuck.journal.json'),
+    });
+    const phases = Object.fromEntries(
+      result.records.map((item) => [item.branch, item.phase]),
+    );
+    assert.deepEqual(phases, {
+      busy: 'removal_queued',
+      half: 'removed',
+      'half-open': 'repair_required',
+    });
+    assert.deepEqual(
+      result.failures.map((item) => item.branch),
+      ['half-open'],
+    );
+    assert.match(result.failures[0].message, /Resource busy/);
+
+    // A deferred clone keeps its checkout and branch, and is not selected again.
+    await fs.lstat(checkoutOf('busy'));
+    await git(repo, ['show-ref', '--verify', 'refs/heads/busy']);
+    assert.equal(row(result.after, 'busy').rule, 'clove_removal_queued');
+
+    await assert.rejects(fs.lstat(mountOf('half')), { code: 'ENOENT' });
+    await assert.rejects(fs.lstat(stateOf('half')), { code: 'ENOENT' });
+    // A half-created clone something has open is left whole.
+    await fs.lstat(checkoutOf('half-open'));
+    await fs.lstat(stateOf('half-open'));
+
+    const calls = (await fs.readFile(logFile, 'utf8')).trim().split('\n');
+    assert.deepEqual(calls.sort(), [
+      'clove busy',
+      `hdiutil detach ${mountOf('half')}`,
+      `hdiutil detach ${mountOf('half-open')}`,
+    ]);
+  } finally {
+    creator.kill();
+    for (const [key, value] of Object.entries(previous))
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+  }
+  checks.push(
+    'a clone clove removes later is queued, not failed or selected again, and a half-created clone is removed only when nothing has it open',
   );
 }

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 
 const redact = (value) =>
@@ -102,6 +103,80 @@ export function cloveCloneFromLockReason(reason) {
   return match ? match[1] : null;
 }
 
+const exists = (file) =>
+  fs.lstat(file).then(
+    () => true,
+    (error) => {
+      if (error.code === 'ENOENT') return false;
+      throw error;
+    },
+  );
+
+/**
+ * @description What clove's own state says about a clone of the repository at
+ * `mainPath`. It is read from disk because `clove ls` waits on clove's locks
+ * for minutes on a busy machine, and leaves half-created clones out.
+ *
+ * - `unknown`: clove has no state for it.
+ * - `ready`: `clove remove` can act on it.
+ * - `queued`: `clove remove` ran, and clove removes it once nothing uses it.
+ * - `creating`: a `clove new` is still at work on it.
+ * - `half_created`: its `clove new` died before writing `meta.json`. The
+ *   checkout works, but every clove command answers `no clone matches`, and
+ *   `clove gc --apply` deletes all such clones without looking for work.
+ */
+export async function cloveCloneState(mainPath, clone) {
+  const repos = path.join(
+    process.env.CLOVE_HOME ?? path.join(os.homedir(), '.clove'),
+    'repos',
+  );
+  const main = await fs.realpath(mainPath);
+  for (const name of await fs.readdir(repos).catch(() => [])) {
+    const root = await fs
+      .readFile(path.join(repos, name, 'repo.json'), 'utf8')
+      .then((text) => fs.realpath(JSON.parse(text).root))
+      .catch(() => null);
+    if (root !== main) continue;
+    const directory = path.join(repos, name, 'clones', clone);
+    if (!(await exists(directory))) continue;
+    if (await exists(path.join(directory, 'remove-when-free.json')))
+      return { status: 'queued', directory };
+    if (await exists(path.join(directory, 'meta.json')))
+      return { status: 'ready', directory };
+    const lock = path.join(directory, 'creating.lock');
+    // Only macOS images are removed here, so elsewhere a lock file counts as held.
+    const held =
+      (await exists(lock)) &&
+      (process.platform !== 'darwin' ||
+        (
+          await run('lockf', ['-k', '-n', '-s', '-t', '0', lock, 'true'], {
+            allowFailure: true,
+          })
+        ).code !== 0);
+    return { status: held ? 'creating' : 'half_created', directory };
+  }
+  return { status: 'unknown', directory: null };
+}
+
+/**
+ * @description Remove one half-created clone, as `clove gc --apply` would,
+ * but only this one and only when it is clean and nothing has it open.
+ */
+async function removeHalfCreatedClone(repo, worktreePath, directory) {
+  const dirt = await git(worktreePath, ['status', '--porcelain']);
+  if (dirt.trim())
+    throw new Error('The half-created clove clone has uncommitted changes.');
+  // Without -force, hdiutil refuses while a process has the volume open.
+  const mount = path.dirname(worktreePath);
+  await run('hdiutil', ['detach', mount]);
+  await git(repo, ['worktree', 'unlock', worktreePath]);
+  await git(repo, ['worktree', 'remove', worktreePath]);
+  await fs.rm(directory, { recursive: true });
+  await fs.rmdir(mount).catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+}
+
 export async function listWorktreeEntries(repo) {
   const raw = await git(repo, ['worktree', 'list', '--porcelain', '-z']);
   const entries = [];
@@ -133,8 +208,10 @@ export async function listWorktreeEntries(repo) {
  * @description Remove the linked worktree of `branch`, keeping the branch; Git
  * finds it by branch, as Worktrunk does, unless `worktreePath` names it. Clove
  * clones carry a git worktree lock so plain git/wt cannot delete their disk
- * images and are removed via `clove remove --keep-branch --no-teardown`. All
- * paths refuse a worktree with uncommitted changes.
+ * images and are removed via `clove remove --keep-branch --no-teardown`, or
+ * here when clove never finished creating them. All paths refuse a worktree
+ * with uncommitted changes. Returns `queued` when clove removes the clone
+ * later, once nothing uses it, and `removed` otherwise.
  */
 export async function removeWorktree(repo, branch, worktreePath) {
   const entries = await listWorktreeEntries(repo);
@@ -143,22 +220,34 @@ export async function removeWorktree(repo, branch, worktreePath) {
       ? entries.find((item) => item.path === worktreePath)
       : null) ?? entries.find((item) => item.branch === branch);
   const cloveClone = cloveCloneFromLockReason(entry?.locked);
-  if (cloveClone)
-    return await run(
-      'clove',
-      [
-        'remove',
-        '-C',
-        repo,
-        '--keep-branch',
-        '--no-teardown',
-        '--keep-forks',
-        cloveClone,
-      ],
-      { cwd: repo },
-    );
-  if (await hasWorktrunk())
-    return await run('wt', [
+  if (cloveClone) {
+    const mainPath = entries[0].path;
+    const before = await cloveCloneState(mainPath, cloveClone);
+    if (before.status === 'creating')
+      throw new Error('clove is still creating this clone.');
+    if (before.status === 'half_created') {
+      await removeHalfCreatedClone(repo, entry.path, before.directory);
+      return 'removed';
+    }
+    if (before.status !== 'queued')
+      await run(
+        'clove',
+        [
+          'remove',
+          '-C',
+          repo,
+          '--keep-branch',
+          '--no-teardown',
+          '--keep-forks',
+          cloveClone,
+        ],
+        { cwd: repo },
+      );
+    const after = await cloveCloneState(mainPath, cloveClone);
+    return after.status === 'queued' ? 'queued' : 'removed';
+  }
+  if (await hasWorktrunk()) {
+    await run('wt', [
       '-C',
       repo,
       'remove',
@@ -167,9 +256,12 @@ export async function removeWorktree(repo, branch, worktreePath) {
       '--no-delete-branch',
       branch,
     ]);
+    return 'removed';
+  }
   const target = worktreePath ?? entry?.path ?? null;
   if (target === null) throw new Error(`No worktree checks out ${branch}.`);
-  return await run('git', ['-C', repo, 'worktree', 'remove', target]);
+  await run('git', ['-C', repo, 'worktree', 'remove', target]);
+  return 'removed';
 }
 
 /**

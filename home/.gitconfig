@@ -21,6 +21,15 @@
     untrackedCache = true
     # Don't trust inode change time (safer on macOS, avoids false positives)
     trustctime = false
+    # Start ssh from /. The shared GitHub connection (ControlPersist in ~/.ssh/config)
+    # keeps the folder it started in open for as long as it lives, so a connection
+    # started inside a clove clone stops that clone's volume from being removed
+    sshCommand = cd / && exec ssh
+
+[ssh]
+    # Git can't recognize OpenSSH behind the `cd` above, and without this it runs an
+    # extra `ssh -G` on every fetch and push to find out
+    variant = ssh
 
 [pull]
     # Rebase local commits on top of fetched commits instead of merge

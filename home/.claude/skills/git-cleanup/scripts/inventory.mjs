@@ -8,7 +8,9 @@ import {
   git,
   hasWorktrunk,
   listWorktreeEntries,
+  liveSessions,
   run,
+  sessionInCheckout,
 } from './util.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -444,6 +446,7 @@ const decideBranch = ({
   requiresReview,
   unmountedClove,
   waitingClove,
+  session,
   pr,
   old,
   ageDays,
@@ -483,6 +486,13 @@ const decideBranch = ({
           rule: 'clove_clone_in_creation',
           reason: `clove is still creating clone ${waitingClove.clone}.`,
         };
+  }
+  if (session) {
+    return {
+      decision: 'keep',
+      rule: 'live_session',
+      reason: `A live ${session.command} session (process ${session.pid}) runs in this checkout.`,
+    };
   }
   if (pr?.state === 'MERGED' || pr?.state === 'CLOSED') {
     return {
@@ -755,6 +765,7 @@ export async function inventory(repo, options = {}) {
     worktreesByBranch.set(row.branch, rows);
   }
 
+  const sessions = await liveSessions();
   const branches = refRows.map((row) => {
     const rows = worktreesByBranch.get(row.branch) ?? [];
     const paths = rows.map((item) => item.worktree.path).sort();
@@ -764,6 +775,10 @@ export async function inventory(repo, options = {}) {
     const unmountedClove = unmountedCloveByBranch.get(row.branch) ?? null;
     const waitingClove =
       paths.map((item) => waitingCloveByPath.get(item)).find(Boolean) ?? null;
+    const session =
+      paths
+        .map((item) => sessionInCheckout(sessions, commonDir, item))
+        .find(Boolean) ?? null;
     const { pr, armedPr } = selectPullRequests(
       prSource.pullRequests,
       repository,
@@ -804,6 +819,7 @@ export async function inventory(repo, options = {}) {
         requiresReview,
         unmountedClove,
         waitingClove,
+        session,
         pr,
         old: activityAt !== null && Date.parse(activityAt) < cutoff.getTime(),
         ageDays,

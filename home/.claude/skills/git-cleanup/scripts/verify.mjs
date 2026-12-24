@@ -2736,6 +2736,9 @@ try {
     await verifyCloveWorktrees(root, checks);
     if (process.platform === 'darwin') await verifyStuckClones(root, checks);
     console.log(JSON.stringify({ passed: checks.length, checks }, null, 2));
+  } else if (process.argv.includes('--live-sessions-only')) {
+    await verifyLiveSessions(root, checks);
+    console.log(JSON.stringify({ passed: checks.length, checks }, null, 2));
   } else if (process.argv.includes('--session-objects-only')) {
     await verifySessionObjectHashes();
     console.log(JSON.stringify({ passed: checks.length, checks }, null, 2));
@@ -4228,6 +4231,7 @@ exit 0
     await verifyRemoteDivergenceRepair(root, checks);
     await verifyArmedPrPreservation(root, checks);
     await verifyPreservationHazards(root, checks);
+    await verifyLiveSessions(root, checks);
     await verifyCloveWorktrees(root, checks);
     if (process.platform === 'darwin') await verifyStuckClones(root, checks);
     await verifyCliEntrypoint(root, checks);
@@ -4556,5 +4560,129 @@ fs.rmSync(mount + '/repo', { recursive: true });
   }
   checks.push(
     'a clone clove removes later is queued, not failed or selected again, and a half-created clone is removed only when nothing has it open',
+  );
+}
+
+// The hourly run removed merged checkouts under running sessions; their host
+// made them again, and the next run removed them again.
+async function verifyLiveSessions(rootPath, checks) {
+  const fixtureRoot = path.join(await fs.realpath(rootPath), 'live-sessions');
+  const repo = path.join(fixtureRoot, 'repo');
+  const remote = path.join(fixtureRoot, 'origin.git');
+  const fakeBin = path.join(fixtureRoot, 'bin');
+  await fs.mkdir(fakeBin, { recursive: true });
+  await run('git', ['init', '--bare', remote]);
+  await run('git', ['init', '-b', 'develop', repo]);
+  await git(repo, ['config', 'user.name', 'Fixture']);
+  await git(repo, ['config', 'user.email', 'fixture@example.com']);
+  await git(repo, ['remote', 'add', 'origin', remote]);
+  await fs.mkdir(path.join(repo, 'src'));
+  await fs.writeFile(path.join(repo, 'src', 'base.txt'), 'base\n');
+  await git(repo, ['add', 'src']);
+  await commit(repo, 'initial', oldEnv);
+  await git(repo, ['push', '-u', 'origin', 'develop']);
+
+  const names = ['running', 'recreated', 'late', 'watched', 'unused'];
+  const checkoutOf = (name) => path.join(fixtureRoot, 'checkouts', name);
+  for (const name of names)
+    await git(repo, ['worktree', 'add', '-b', name, checkoutOf(name)]);
+  const trashed = path.join(repo, '.git/wt/trash/recreated-1798121949');
+  await fs.mkdir(trashed, { recursive: true });
+
+  const options = {
+    remote: 'origin',
+    activityStateRoot: path.join(fixtureRoot, 'activity'),
+    prEvidence: {
+      repository: identity,
+      pullRequests: names.map((name, index) => ({
+        number: 940 + index,
+        state: 'MERGED',
+        createdAt: '2026-09-01T00:00:00Z',
+        updatedAt: '2026-09-01T00:00:00Z',
+        headRefName: name,
+        head: { ref: name, repo: { full_name: identity.nameWithOwner } },
+        base: { repo: { full_name: identity.nameWithOwner } },
+      })),
+    },
+  };
+  const processes = [];
+  const start = async (command, cwd) => {
+    const file = path.join(fakeBin, command);
+    await fs.symlink(process.execPath, file).catch((error) => {
+      if (error.code !== 'EEXIST') throw error;
+    });
+    const child = spawn(
+      file,
+      ['-e', 'console.log("up"); setInterval(() => {}, 1000)'],
+      { cwd },
+    );
+    processes.push(child);
+    await new Promise((resolve) => child.stdout.once('data', resolve));
+    return child;
+  };
+  try {
+    await start('claude', path.join(checkoutOf('running'), 'src'));
+    await start('codex', trashed);
+    await start('watcher', checkoutOf('watched'));
+
+    const plan = await inventory(repo, options);
+    for (const name of ['running', 'recreated'])
+      assert.equal(row(plan, name).rule, 'live_session');
+    for (const name of ['late', 'watched', 'unused'])
+      assert.equal(row(plan, name).decision, 'remove_after_preservation');
+
+    // `late` gets its session after apply has read the inventory: `develop` is
+    // pushed ahead, so preparing the primary checkout writes the new file.
+    const other = path.join(fixtureRoot, 'other');
+    await run('git', ['clone', '-b', 'develop', remote, other]);
+    await git(other, ['config', 'user.name', 'Fixture']);
+    await git(other, ['config', 'user.email', 'fixture@example.com']);
+    await fs.writeFile(path.join(other, 'pulled.txt'), 'pulled\n');
+    await git(other, ['add', 'pulled.txt']);
+    await commit(other, 'ahead');
+    await git(other, ['push']);
+    const lateSession = (async () => {
+      while (!(await fileOrNull(path.join(repo, 'pulled.txt'))))
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      return await start('antigravity', checkoutOf('late'));
+    })();
+    // The unused checkouts come first, which leaves the session time to start.
+    const order = ['unused', 'watched', 'late'];
+    plan.branches.sort(
+      (a, b) => order.indexOf(a.branch) - order.indexOf(b.branch),
+    );
+    const result = await applyPlan(plan, {
+      ...options,
+      journalFile: path.join(fixtureRoot, 'live.journal.json'),
+    });
+    await lateSession;
+    assert.deepEqual(
+      Object.fromEntries(
+        result.records.map((item) => [item.branch, item.phase]),
+      ),
+      {
+        unused: 'removed',
+        watched: 'removed',
+        late: 'retained_live_session',
+      },
+    );
+    assert.deepEqual(result.failures, []);
+    for (const name of ['running', 'recreated', 'late'])
+      await fs.lstat(path.join(checkoutOf(name), 'src', 'base.txt'));
+
+    // The checkouts are removed once their sessions end.
+    for (const child of processes.splice(0)) {
+      const ended = new Promise((resolve) => child.once('close', resolve));
+      child.kill();
+      await ended;
+    }
+    const after = await inventory(repo, options);
+    for (const name of ['running', 'recreated', 'late'])
+      assert.equal(row(after, name).decision, 'remove_after_preservation');
+  } finally {
+    for (const child of processes) child.kill();
+  }
+  checks.push(
+    'a merged checkout a live agent session runs in stays until the session ends, also when the session started during the run or its checkout was removed and recreated; other processes keep nothing',
   );
 }

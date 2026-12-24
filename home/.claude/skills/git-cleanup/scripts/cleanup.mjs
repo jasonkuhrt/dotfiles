@@ -17,7 +17,14 @@ import {
   snapshotWorktree,
   verifyPreservation,
 } from './preserve.mjs';
-import { git, removeWorktree, run, writeJson } from './util.mjs';
+import {
+  git,
+  liveSessions,
+  removeWorktree,
+  run,
+  sessionInCheckout,
+  writeJson,
+} from './util.mjs';
 
 export const stateRoot = path.join(
   os.homedir(),
@@ -247,6 +254,19 @@ export async function savePlan(plan, file) {
   await fs.writeFile(file.replace(/\.json$/, '') + '.md', markdown(plan), {
     mode: 0o600,
   });
+}
+
+// A run can take over an hour, so a session may have started in a target since
+// the inventory. Marks the entry retained and returns true when one has.
+async function retainForLiveSession(commonDir, target, entry) {
+  const session =
+    target?.path &&
+    sessionInCheckout(await liveSessions(), commonDir, target.path);
+  if (!session) return false;
+  entry.phase = 'retained_live_session';
+  entry.reason = `A live ${session.command} session (process ${session.pid}) runs in this checkout.`;
+  delete entry.error;
+  return true;
 }
 
 // The phase the target ends in: `removed`, or `removal_queued` when clove takes
@@ -770,6 +790,10 @@ export async function applyPlan(plan, options = {}) {
     journal.records.push(entry);
     await writeJson(journalFile, journal);
     try {
+      if (await retainForLiveSession(fresh.commonDir, target, entry)) {
+        await writeJson(journalFile, journal);
+        continue;
+      }
       const checkouts = await checkoutPathsForBranch(
         fresh.mainPath,
         target.branch,
@@ -1041,6 +1065,10 @@ export async function resumeJournal(journalFile, options = {}) {
         throw new Error(
           'Retry target is not part of the original authorized selection.',
         );
+      if (await retainForLiveSession(fresh.commonDir, target, entry)) {
+        await writeJson(journalFile, journal);
+        continue;
+      }
       const current = liveByBranch.get(entry.branch);
       if (entry.preservation) {
         const checkouts = await checkoutPathsForBranch(

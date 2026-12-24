@@ -302,6 +302,93 @@ export async function createWorktree(repo, mainPath, branch, base, options) {
   );
 }
 
+// Harnesses that run a process per session, in that session's checkout.
+const SESSION_COMMANDS = new Set(['amp', 'antigravity', 'claude', 'codex']);
+
+const isAlive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * @description The live agent sessions of this user, each with the folder its
+ * process runs in. Fails when a live session's folder cannot be read: its
+ * checkout would look unused.
+ */
+export async function liveSessions() {
+  const sessions = [];
+  if (process.platform === 'linux') {
+    for (const name of await fs.readdir('/proc')) {
+      if (!/^\d+$/.test(name)) continue;
+      const command = await fs
+        .readFile(`/proc/${name}/comm`, 'utf8')
+        .then((text) => text.trim())
+        .catch(() => null);
+      if (!SESSION_COMMANDS.has(command)) continue;
+      const folder = await fs.readlink(`/proc/${name}/cwd`).catch(() => null);
+      sessions.push({ pid: Number(name), command, folder });
+    }
+  } else {
+    const listed = await run('ps', [
+      '-U',
+      String(process.getuid()),
+      '-o',
+      'pid=,comm=',
+    ]);
+    for (const line of listed.stdout.split('\n')) {
+      const match = line.match(/^\s*(\d+)\s+(.+?)\s*$/);
+      const command = match && path.basename(match[2]);
+      if (SESSION_COMMANDS.has(command))
+        sessions.push({ pid: Number(match[1]), command, folder: null });
+    }
+    if (sessions.length) {
+      // lsof exits 1 when any one of the processes has ended since.
+      const open = await run(
+        'lsof',
+        ['-a', '-d', 'cwd', '-p', sessions.map((s) => s.pid).join(), '-Fn'],
+        { allowFailure: true },
+      );
+      let session;
+      for (const line of open.stdout.split('\n'))
+        if (line.startsWith('p'))
+          session = sessions.find((s) => s.pid === Number(line.slice(1)));
+        else if (line.startsWith('n') && session)
+          session.folder = line.slice(1);
+    }
+  }
+  const unread = sessions.find((s) => !s.folder && isAlive(s.pid));
+  if (unread)
+    throw new Error(
+      `Cannot read which folder the live ${unread.command} session ${unread.pid} runs in.`,
+    );
+  return sessions.filter((s) => s.folder);
+}
+
+/**
+ * @description The session of `sessions` that runs in `checkout`, if any.
+ * Worktrunk removes a checkout by moving it to
+ * `<commonDir>/wt/trash/<folder>-<seconds>`. A session it was removed under
+ * still runs there, and T3 Code recreates the checkout for it at the old path.
+ */
+export function sessionInCheckout(sessions, commonDir, checkout) {
+  const trash = path.join(commonDir, 'wt', 'trash') + path.sep;
+  const name = path.basename(checkout);
+  return sessions.find(
+    ({ folder }) =>
+      folder === checkout ||
+      folder.startsWith(checkout + path.sep) ||
+      (folder.startsWith(trash) &&
+        folder
+          .slice(trash.length)
+          .split(path.sep)[0]
+          .match(/^(.*)-\d+$/)?.[1] === name),
+  );
+}
+
 // A path staged one way and then changed again in the working tree has two
 // versions. The code commit keeps the working one, and the mixed reset after
 // it drops the staged one, so such a worktree stays for its developer.

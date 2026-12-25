@@ -177,6 +177,36 @@ async function removeHalfCreatedClone(repo, worktreePath, directory) {
   });
 }
 
+/**
+ * @description Remove a clone for good: its work is already preserved, and
+ * clove's trash would hold its disk for days. clove reads every clone while it
+ * removes one, so it fails naming another clone that a session deletes
+ * meanwhile; that failure is retried.
+ */
+async function removeCloveClone(repo, clone, attempts = 3) {
+  try {
+    await run(
+      'clove',
+      [
+        'remove',
+        '-C',
+        repo,
+        '--keep-branch',
+        '--no-teardown',
+        '--keep-forks',
+        '--purge',
+        clone,
+      ],
+      { cwd: repo },
+    );
+  } catch (error) {
+    const missing = /no clone named `([^`]+)`/.exec(error.message)?.[1];
+    if (attempts <= 1 || missing === undefined || missing === clone)
+      throw error;
+    await removeCloveClone(repo, clone, attempts - 1);
+  }
+}
+
 export async function listWorktreeEntries(repo) {
   const raw = await git(repo, ['worktree', 'list', '--porcelain', '-z']);
   const entries = [];
@@ -208,7 +238,7 @@ export async function listWorktreeEntries(repo) {
  * @description Remove the linked worktree of `branch`, keeping the branch; Git
  * finds it by branch, as Worktrunk does, unless `worktreePath` names it. Clove
  * clones carry a git worktree lock so plain git/wt cannot delete their disk
- * images and are removed via `clove remove --keep-branch --no-teardown`, or
+ * images and are removed via `clove remove --keep-branch --purge`, or
  * here when clove never finished creating them. All paths refuse a worktree
  * with uncommitted changes. Returns `queued` when clove removes the clone
  * later, once nothing uses it, and `removed` otherwise.
@@ -230,19 +260,7 @@ export async function removeWorktree(repo, branch, worktreePath) {
       return 'removed';
     }
     if (before.status !== 'queued')
-      await run(
-        'clove',
-        [
-          'remove',
-          '-C',
-          repo,
-          '--keep-branch',
-          '--no-teardown',
-          '--keep-forks',
-          cloveClone,
-        ],
-        { cwd: repo },
-      );
+      await removeCloveClone(repo, cloveClone);
     const after = await cloveCloneState(mainPath, cloveClone);
     return after.status === 'queued' ? 'queued' : 'removed';
   }

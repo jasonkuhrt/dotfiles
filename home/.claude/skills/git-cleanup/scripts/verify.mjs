@@ -4321,7 +4321,12 @@ async function verifyCloveWorktrees(rootPath, checks) {
 const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const args = process.argv.slice(2);
+const first = !fs.existsSync(${JSON.stringify(logFile)});
 fs.appendFileSync(${JSON.stringify(logFile)}, JSON.stringify(args) + '\\n');
+if (first) {
+  console.error('error: no clone named \`someone-elses\`: removed someone-elses just now');
+  process.exit(1);
+}
 const repoIndex = args.indexOf('-C');
 const targetRepo = repoIndex >= 0 ? args[repoIndex + 1] : process.cwd();
 execFileSync('git', ['-C', targetRepo, 'worktree', 'unlock', ${JSON.stringify(mountedReal)}]);
@@ -4388,19 +4393,22 @@ execFileSync('git', ['-C', targetRepo, 'worktree', 'remove', ${JSON.stringify(mo
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line));
-    assert.equal(calls.length, 1);
+    // The first call fails because another session deleted its own clone.
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1], calls[0]);
     assert.equal(calls[0][0], 'remove');
     assert.equal(calls[0][1], '-C');
     assert.ok(calls[0].includes('--keep-branch'));
     assert.ok(calls[0].includes('--no-teardown'));
     assert.ok(calls[0].includes('--keep-forks'));
+    assert.ok(calls[0].includes('--purge'));
     assert.equal(calls[0].at(-1), 'feat-clove-mounted');
     await assert.rejects(fs.lstat(mountedPath), { code: 'ENOENT' });
   } finally {
     process.env.PATH = previousPath;
   }
   checks.push(
-    'mounted clove-locked worktrees remove via clove remove --keep-branch --no-teardown --keep-forks and unmounted clove clones stay retained instead of failing ownership checks',
+    'mounted clove-locked worktrees remove via clove remove --keep-branch --no-teardown --keep-forks --purge, retrying when another clone disappears meanwhile, and unmounted clove clones stay retained instead of failing ownership checks',
   );
 }
 
